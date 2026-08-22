@@ -148,7 +148,15 @@ Every merge is reversible; the originating sources are always preserved.
 
 ## 9. External sources
 
-- Check `robots.txt` before fetching, and cache the result per domain.
+- Check `robots.txt` before fetching, and cache the result per domain. This is
+  enforced inside the page fetcher, so no crawl path can bypass it by
+  forgetting. A missing robots.txt means allowed; an *unreadable* one (timeout,
+  5xx) means declined — a site under strain told us nothing, and that is not
+  permission.
+- Never fetch a private, loopback, or link-local host, and re-check the
+  destination after a redirect. Search results and page links are
+  attacker-influenced input; without this a crafted result aims the crawler at
+  internal services from inside the network.
 - Apply a per-domain rate limit with exponential backoff and jitter.
 - Send the crawler `User-Agent` from `CRAWLER_USER_AGENT`, including a contact URL.
 - Discord invite validation uses its own dedicated, conservative rate limiter and queue,
@@ -172,7 +180,16 @@ redesigning authentication.
   by modifying base components.
 - Status is never communicated by colour alone — an icon or label always accompanies it.
 
-## 12. Definition of done for a phase
+## 12. Outbound requests
+
+Anything sent to an external service — headers, redirect policy, timeouts —
+must be stated **per request**, never left to a client's constructor defaults.
+A caller may supply its own HTTP client for pooling or for a test, and behaviour
+that lives only in `build_client` is silently dropped on every injected client.
+This has already caused three bugs in this codebase: a missing API key, a
+missing `User-Agent`, and redirects not being followed.
+
+## 13. Definition of done for a phase
 
 - [ ] Feature works end to end
 - [ ] Types check (`mypy`, `tsc`)
