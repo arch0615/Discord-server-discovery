@@ -15,6 +15,7 @@ dependencies = [
     "pyjwt>=2.11",
     "argon2-cffi>=25.1",
     "email-validator>=2.3",
+    "httpx>=0.28",
 ]
 
 [dependency-groups]
@@ -66,7 +67,8 @@ ignore = [
 # pain and obscures what the tool actually produced; only real errors matter.
 "migrations/versions/*.py" = ["E501", "W291", "UP", "I001"]
 # Tests deliberately embed fake credentials to assert they are not leaked.
-"tests/*" = ["S101", "S105", "S106", "ARG001", "ARG002"]
+# ARG005: mock HTTP handlers legitimately ignore the request they are given.
+"tests/*" = ["S101", "S105", "S106", "ARG001", "ARG002", "ARG005"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["backend", "workers", "sources", "classification"]

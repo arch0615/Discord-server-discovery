@@ -74,6 +74,29 @@ class Settings(BaseSettings):
     auth_cookie_secure: bool = False
     auth_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
 
+    # ---------- Crawler etiquette ----------
+    # Identifies this tool to source operators, with a reachable contact.
+    crawler_user_agent: str = "discord-workforce-discovery/0.1 (+https://example.com/crawler)"
+    crawler_requests_per_minute: int = 20
+    crawler_timeout_seconds: int = 20
+    crawler_respect_robots_txt: bool = True
+
+    # ---------- Search providers ----------
+    search_provider_default: str = "brave"
+    brave_search_api_key: str = ""
+    serper_api_key: str = ""
+    google_cse_api_key: str = ""
+    google_cse_engine_id: str = ""
+
+    # Requests per minute per provider. Brave's free tier allows roughly one
+    # per second; the default here stays under that.
+    search_requests_per_minute: int = 50
+    search_max_concurrent: int = 2
+    search_timeout_seconds: int = 20
+    # Daily request ceiling, so a runaway job cannot spend a month's quota in
+    # an afternoon (use case UC-93). Zero disables the check.
+    search_daily_request_limit: int = 1000
+
     # ---------- Observability ----------
     log_level: str = "INFO"
     log_format: LogFormat = "console"
