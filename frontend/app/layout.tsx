@@ -1,8 +1,20 @@
 import type { Metadata, Viewport } from "next";
+import { Inter } from "next/font/google";
 
 import { env } from "@/lib/env";
 
 import "./globals.css";
+
+/**
+ * Inter is self-hosted by next/font — no runtime request to a font CDN, and no
+ * layout shift. Exposed as --font-inter, which the Tailwind theme consumes as
+ * the head of the --font-sans stack.
+ */
+const inter = Inter({
+  subsets: ["latin"],
+  variable: "--font-inter",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: {
@@ -24,8 +36,10 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" data-theme="dark">
-      <body>{children}</body>
+    <html lang="en" data-theme="dark" className={inter.variable}>
+      <body className="bg-background text-foreground font-sans antialiased">
+        {children}
+      </body>
     </html>
   );
 }

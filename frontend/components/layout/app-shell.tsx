@@ -3,14 +3,17 @@ import { Topbar } from "./topbar";
 
 /**
  * Sidebar + header + content frame shared by every authenticated route.
+ *
+ * The content column is `min-w-0` so wide data tables scroll inside their own
+ * container instead of forcing the page body to scroll horizontally.
  */
 export function AppShell({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <div className="shell">
+    <div className="flex min-h-screen">
       <Sidebar />
-      <div className="shell__main">
+      <div className="flex min-w-0 flex-1 flex-col">
         <Topbar />
-        <main className="shell__content">{children}</main>
+        <main className="flex-1 p-(--content-padding)">{children}</main>
       </div>
     </div>
   );

@@ -1,197 +1,253 @@
+@import "tailwindcss";
+
 /*
- * Base stylesheet.
+ * ============================================================================
+ * Design tokens
+ * ============================================================================
  *
- * Deliberately minimal: this phase establishes routing and application
- * structure only. The full semantic design-token system and Tailwind
- * configuration arrive in the next phase, which replaces the structural rules
- * below. Dark mode is the primary theme from the very first commit rather than
- * something converted later.
+ * Three-level token architecture (design architecture.txt section 57):
+ *
+ *     primitive colour  ->  semantic token  ->  component token  ->  component
+ *
+ * Components must reference semantic utilities (bg-surface, text-muted,
+ * border-border). Raw hex values never appear in JSX.
+ *
+ * Dark is the primary and only theme. It is defined on :root rather than
+ * behind a media query or a .dark class, so there is no light-mode default to
+ * fall back to and nothing to "convert" later.
  */
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+:root {
+  /* ---------- Surfaces ---------- */
+  --color-background: #09090b;
+  --color-sidebar: #0c0c0f;
+  --color-header: #0d0d10;
+  --color-surface: #111116;
+  --color-surface-secondary: #16161c;
+  --color-surface-elevated: #1b1b22;
+  --color-surface-hover: #202028;
+
+  /* ---------- Borders ---------- */
+  --color-border: #27272f;
+  --color-border-strong: #34343e;
+  --color-border-subtle: #202027;
+
+  /* ---------- Text ---------- */
+  --color-foreground: #f4f4f5;
+  --color-secondary: #a1a1aa;
+  --color-muted: #71717a;
+  --color-disabled: #52525b;
+
+  /* ---------- Primary accent ---------- */
+  --color-primary: #5865f2;
+  --color-primary-hover: #6875f5;
+  --color-primary-active: #4752c4;
+  --color-primary-foreground: #ffffff;
+  --color-primary-icon: #7c86f8;
+  --color-primary-soft: rgb(88 101 242 / 0.12);
+  --color-primary-border: rgb(88 101 242 / 0.35);
+  --color-primary-selected: rgb(88 101 242 / 0.08);
+
+  /* ---------- Semantic status ---------- */
+  --color-success: #22c55e;
+  --color-success-soft: rgb(34 197 94 / 0.12);
+  --color-warning: #f59e0b;
+  --color-warning-soft: rgb(245 158 11 / 0.12);
+  --color-danger: #ef4444;
+  --color-danger-soft: rgb(239 68 68 / 0.12);
+  --color-danger-foreground: #f87171;
+  --color-info: #38bdf8;
+  --color-info-soft: rgb(56 189 248 / 0.12);
+
+  /* ---------- Relevance score bands ---------- */
+  --color-relevance-excellent: #22c55e; /* 90-100 */
+  --color-relevance-strong: #84cc16; /*  75-89 */
+  --color-relevance-possible: #eab308; /*  60-74 */
+  --color-relevance-weak: #f97316; /*  40-59 */
+  --color-relevance-irrelevant: #ef4444; /*   0-39 */
+
+  /* ---------- Charts ---------- */
+  --color-chart-grid: #27272f;
+  --color-chart-axis: #71717a;
+
+  /* ---------- Layout metrics ---------- */
+  --sidebar-width: 240px;
+  --sidebar-width-collapsed: 64px;
+  --header-height: 56px;
+  --content-padding: 24px;
+
+  /* ---------- Radii ---------- */
+  --radius-card: 10px;
+  --radius-control: 6px;
+  --radius-modal: 12px;
 }
 
-* {
-  margin: 0;
-  padding: 0;
+/*
+ * ============================================================================
+ * Tailwind theme mapping
+ * ============================================================================
+ * Exposes the tokens above as Tailwind utilities: bg-surface, text-muted,
+ * border-border-strong, text-relevance-excellent, and so on.
+ */
+
+@theme inline {
+  --color-background: var(--color-background);
+  --color-sidebar: var(--color-sidebar);
+  --color-header: var(--color-header);
+  --color-surface: var(--color-surface);
+  --color-surface-secondary: var(--color-surface-secondary);
+  --color-surface-elevated: var(--color-surface-elevated);
+  --color-surface-hover: var(--color-surface-hover);
+
+  --color-border: var(--color-border);
+  --color-border-strong: var(--color-border-strong);
+  --color-border-subtle: var(--color-border-subtle);
+
+  --color-foreground: var(--color-foreground);
+  --color-secondary: var(--color-secondary);
+  --color-muted: var(--color-muted);
+  --color-disabled: var(--color-disabled);
+
+  --color-primary: var(--color-primary);
+  --color-primary-hover: var(--color-primary-hover);
+  --color-primary-active: var(--color-primary-active);
+  --color-primary-foreground: var(--color-primary-foreground);
+  --color-primary-icon: var(--color-primary-icon);
+  --color-primary-soft: var(--color-primary-soft);
+  --color-primary-border: var(--color-primary-border);
+  --color-primary-selected: var(--color-primary-selected);
+
+  --color-success: var(--color-success);
+  --color-success-soft: var(--color-success-soft);
+  --color-warning: var(--color-warning);
+  --color-warning-soft: var(--color-warning-soft);
+  --color-danger: var(--color-danger);
+  --color-danger-soft: var(--color-danger-soft);
+  --color-danger-foreground: var(--color-danger-foreground);
+  --color-info: var(--color-info);
+  --color-info-soft: var(--color-info-soft);
+
+  --color-relevance-excellent: var(--color-relevance-excellent);
+  --color-relevance-strong: var(--color-relevance-strong);
+  --color-relevance-possible: var(--color-relevance-possible);
+  --color-relevance-weak: var(--color-relevance-weak);
+  --color-relevance-irrelevant: var(--color-relevance-irrelevant);
+
+  --color-chart-grid: var(--color-chart-grid);
+  --color-chart-axis: var(--color-chart-axis);
+
+  /* Font stacks. --font-sans is supplied by next/font in the root layout. */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+    "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas,
+    "Liberation Mono", monospace;
+
+  /*
+   * Type scale (design architecture.txt section 7). Deliberately restrained —
+   * this application prioritises information density over large typography.
+   */
+  --text-badge: 11px;
+  --text-badge--line-height: 16px;
+  --text-caption: 12px;
+  --text-caption--line-height: 16px;
+  --text-table: 13px;
+  --text-table--line-height: 18px;
+  --text-body: 14px;
+  --text-body--line-height: 20px;
+  --text-section: 18px;
+  --text-section--line-height: 24px;
+  --text-page: 24px;
+  --text-page--line-height: 30px;
+  --text-metric: 30px;
+  --text-metric--line-height: 36px;
+
+  --radius-card: var(--radius-card);
+  --radius-control: var(--radius-control);
+  --radius-modal: var(--radius-modal);
 }
 
-html,
-body {
-  height: 100%;
+/*
+ * ============================================================================
+ * Base layer
+ * ============================================================================
+ */
+
+@layer base {
+  * {
+    border-color: var(--color-border);
+  }
+
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* Visible keyboard focus everywhere (design architecture.txt section 51). */
+  :focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+
+  /* Dark-appropriate scrollbars for long result tables and log views. */
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background-color: var(--color-border-strong);
+    border: 2px solid var(--color-background);
+    border-radius: 6px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--color-muted);
+  }
 }
 
-body {
-  background: #09090b;
-  color: #f4f4f5;
-  font-family:
-    Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
-    "Helvetica Neue", Arial, sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
-  -webkit-font-smoothing: antialiased;
+/*
+ * ============================================================================
+ * Component utilities
+ * ============================================================================
+ * Page-width containers from design architecture.txt section 14. Data-heavy
+ * pages must not be constrained to a narrow centred column.
+ */
+
+@utility container-data {
+  width: 100%;
 }
 
-a {
-  color: inherit;
-  text-decoration: none;
+@utility container-form {
+  width: 100%;
+  max-width: 1000px;
 }
 
-button {
-  font: inherit;
-  color: inherit;
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-
-:focus-visible {
-  outline: 2px solid #5865f2;
-  outline-offset: 2px;
-}
-
-/* ---------- Application shell ---------- */
-
-.shell {
-  display: flex;
-  min-height: 100vh;
-}
-
-.shell__sidebar {
-  width: 240px;
-  flex-shrink: 0;
-  background: #0c0c0f;
-  border-right: 1px solid #27272f;
-  display: flex;
-  flex-direction: column;
-}
-
-.shell__main {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-
-.shell__header {
-  height: 56px;
-  flex-shrink: 0;
-  background: #0d0d10;
-  border-bottom: 1px solid #27272f;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 24px;
-}
-
-.shell__content {
-  flex: 1;
-  padding: 24px;
-}
-
-/* ---------- Sidebar ---------- */
-
-.sidebar__brand {
-  height: 56px;
-  display: flex;
-  align-items: center;
-  padding: 0 20px;
-  font-weight: 600;
-  border-bottom: 1px solid #27272f;
-}
-
-.sidebar__nav {
-  padding: 16px 12px;
-  overflow-y: auto;
-}
-
-.sidebar__section + .sidebar__section {
-  margin-top: 20px;
-}
-
-.sidebar__section-title {
-  padding: 0 8px 6px;
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #71717a;
-}
-
-.sidebar__link {
-  display: block;
-  padding: 7px 10px;
-  border-radius: 6px;
-  font-size: 14px;
-  color: #a1a1aa;
-  border-left: 2px solid transparent;
-}
-
-.sidebar__link:hover {
-  background: #202028;
-  color: #f4f4f5;
-}
-
-.sidebar__link--active {
-  background: rgba(88, 101, 242, 0.12);
-  border-left-color: #5865f2;
-  color: #f4f4f5;
-}
-
-/* ---------- Page primitives ---------- */
-
-.page-header {
-  margin-bottom: 24px;
-}
-
-.page-header__title {
-  font-size: 24px;
-  line-height: 30px;
-  font-weight: 600;
-}
-
-.page-header__description {
-  margin-top: 4px;
-  font-size: 14px;
-  color: #a1a1aa;
-}
-
-.placeholder {
-  border: 1px dashed #34343e;
-  border-radius: 10px;
-  padding: 32px;
-  color: #71717a;
-  font-size: 13px;
-}
-
-/* ---------- Auth ---------- */
-
-.auth {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-}
-
-.auth__card {
+@utility container-auth {
   width: 100%;
   max-width: 420px;
 }
 
-.auth__brand {
-  font-size: 18px;
-  font-weight: 600;
-  text-align: center;
-}
-
-.auth__subtitle {
-  margin-top: 4px;
-  margin-bottom: 28px;
-  text-align: center;
-  font-size: 13px;
-  color: #a1a1aa;
+/* Respect reduced-motion preferences; this UI uses little animation anyway. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

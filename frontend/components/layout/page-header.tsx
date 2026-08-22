@@ -12,23 +12,14 @@ interface PageHeaderProps {
  */
 export function PageHeader({ title, description, actions }: PageHeaderProps) {
   return (
-    <header className="page-header">
-      <div
-        style={{
-          display: "flex",
-          alignItems: "flex-start",
-          justifyContent: "space-between",
-          gap: 16,
-        }}
-      >
-        <div>
-          <h1 className="page-header__title">{title}</h1>
-          {description ? (
-            <p className="page-header__description">{description}</p>
-          ) : null}
-        </div>
-        {actions ? <div>{actions}</div> : null}
+    <header className="mb-6 flex items-start justify-between gap-4">
+      <div>
+        <h1 className="text-page font-semibold">{title}</h1>
+        {description ? (
+          <p className="text-secondary mt-1 text-body">{description}</p>
+        ) : null}
       </div>
+      {actions ? <div className="flex shrink-0 gap-2">{actions}</div> : null}
     </header>
   );
 }

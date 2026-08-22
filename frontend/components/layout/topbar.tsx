@@ -7,8 +7,8 @@ import { allNavItems } from "@/lib/navigation";
 /**
  * Compact application header.
  *
- * Global search, running-job indicator, notifications, and the user menu are
- * placeholders here; each is implemented by the phase that introduces its
+ * Global search, the running-job indicator, notifications, and the user menu
+ * are placeholders here; each is implemented by the phase that introduces its
  * backing data.
  */
 export function Topbar() {
@@ -18,16 +18,14 @@ export function Topbar() {
   );
 
   return (
-    <header className="shell__header">
+    <header className="bg-header border-border flex h-(--header-height) shrink-0 items-center justify-between border-b px-6">
       <nav aria-label="Breadcrumb">
-        <span style={{ fontSize: 14, fontWeight: 500 }}>
-          {current?.label ?? "Overview"}
-        </span>
+        <span className="text-body font-medium">{current?.label ?? "Overview"}</span>
       </nav>
 
-      <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-        <span style={{ fontSize: 13, color: "#71717a" }}>Search…</span>
-        <span style={{ fontSize: 13, color: "#71717a" }}>Admin</span>
+      <div className="text-muted flex items-center gap-4 text-table">
+        <span>Search…</span>
+        <span>Admin</span>
       </div>
     </header>
   );
