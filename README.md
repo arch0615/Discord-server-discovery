@@ -170,6 +170,14 @@ uv run uvicorn backend.main:app --reload       # http://localhost:8000
 | `uv run ruff check .` | Lint |
 | `uv run ruff format .` | Format |
 | `uv run mypy backend/` | Strict type check |
+| `uv run alembic upgrade head` | Apply migrations |
+| `uv run alembic downgrade -1` | Roll back one migration |
+| `uv run alembic revision --autogenerate -m "..."` | Generate a migration from model changes |
+
+Migrations resolve their target database in this order: a URL set explicitly on
+the Alembic config, then `ALEMBIC_DATABASE_URL`, then the application settings —
+so an ordinary run can never migrate a different database than the service talks
+to, while a deploy step or test harness can still target one deliberately.
 
 Useful endpoints:
 

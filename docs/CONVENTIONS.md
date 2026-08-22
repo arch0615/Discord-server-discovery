@@ -78,7 +78,13 @@ installation.
 ## 5. Database
 
 - Every schema change ships with an Alembic migration in the same commit.
-- Migrations must be reversible; `downgrade()` is implemented and tested.
+- Migrations must be reversible; `downgrade()` is implemented and tested. A
+  migration with an empty downgrade fails the test suite.
+- There is exactly one Alembic head. Two heads mean a merge was skipped and
+  upgrades become ambiguous; the test suite enforces this.
+- After changing a model, run `alembic revision --autogenerate` and confirm the
+  result is non-empty. The suite asserts that autogenerate finds nothing to do
+  against a migrated database, so model drift fails CI rather than production.
 - Indexes are added alongside the queries that need them.
 - Money-like and count-like columns that may be unknown are **nullable**, and queries
   treat `NULL` as "unknown", never as zero. This is a hard rule for
