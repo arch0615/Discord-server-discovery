@@ -105,6 +105,15 @@ class Settings(BaseSettings):
     # an afternoon (use case UC-93). Zero disables the check.
     search_daily_request_limit: int = 1000
 
+    # ---------- AI classification ----------
+    ai_provider: str = "anthropic"
+    anthropic_api_key: str = ""
+    openai_api_key: str = ""
+    # Only candidates scoring at or above this keyword score are sent to the
+    # classifier. The stage below it is free and deterministic; the stage above
+    # costs money per call, so this is the line between them.
+    ai_min_keyword_score: int = 30
+
     # ---------- Discord invite validation ----------
     discord_api_base_url: str = "https://discord.com/api/v10"
     # Deliberately conservative. Discord rate limits aggressively and this is

@@ -108,6 +108,7 @@ authoritative:
 | Field | Range | Meaning |
 |-------|-------|---------|
 | `keyword_score` | 0–100 | Deterministic pre-AI score from keyword, company, and context matching. Persisted. Gates AI spend. |
+
 | `ai_relevance_score` | 0–100 | Score returned by the AI classifier. Persisted. `NULL` when AI was skipped. |
 | `ai_confidence` | 0.0–1.0 | Classifier self-reported confidence. Persisted. `NULL` when AI was skipped. |
 | `relevance_score` | 0–100 | Derived final score, computed from the three fields above by a single documented function. |
@@ -119,6 +120,15 @@ Rules:
 - **Minimum relevance is a read-time filter, never a write-time gate.** Every discovered
   server is stored regardless of score. Thresholds only affect what is displayed or
   exported.
+
+The keyword score also carries the terms that produced it. An operator who
+disagrees with a 72 must be able to see which words caused it and fix the
+keyword list, not the code.
+
+Scoring counts negative evidence as well as positive. Occupation vocabulary is
+ambiguous — "warehouse" is a map in several games, "server" is a waiter and a
+machine — and scoring only positives fills the results with communities that
+happen to share a noun.
 
 Score bands, used consistently in the API and UI:
 
