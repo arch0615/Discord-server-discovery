@@ -8,6 +8,8 @@ dependencies = [
     "uvicorn[standard]>=0.40",
     "pydantic>=2.12",
     "pydantic-settings>=2.13",
+    "sqlalchemy[asyncio]>=2.0.45",
+    "asyncpg>=0.31",
 ]
 
 [dependency-groups]

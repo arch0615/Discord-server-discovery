@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import functools
 from typing import Literal
+from urllib.parse import quote_plus
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -44,6 +45,22 @@ class Settings(BaseSettings):
     backend_port: int = 8000
     backend_cors_origins: str = "http://localhost:3000"
 
+    # ---------- Database ----------
+    postgres_host: str = "localhost"
+    postgres_port: int = 5432
+    postgres_db: str = "discord_discovery"
+    postgres_user: str = "discovery"
+    postgres_password: str = ""
+    database_url: str = ""
+
+    # Connection pool. Sized for an API process plus a handful of workers, not
+    # for a large fleet — the external rate limits bind long before the pool.
+    db_pool_size: int = 10
+    db_max_overflow: int = 5
+    db_pool_timeout_seconds: int = 30
+    db_pool_recycle_seconds: int = 1800
+    db_echo_sql: bool = False
+
     # ---------- Observability ----------
     log_level: str = "INFO"
     log_format: LogFormat = "console"
@@ -58,6 +75,23 @@ class Settings(BaseSettings):
             msg = f"LOG_LEVEL must be one of {sorted(allowed)}, got {value!r}"
             raise ValueError(msg)
         return level
+
+    @property
+    def sqlalchemy_url(self) -> str:
+        """Async SQLAlchemy URL.
+
+        ``DATABASE_URL`` wins when set, so a deployment can supply a single
+        connection string. Otherwise one is assembled from the parts, which is
+        what makes local setup a matter of a host and a password.
+        """
+        if self.database_url:
+            return self.database_url
+        password = quote_plus(self.postgres_password)
+        user = quote_plus(self.postgres_user)
+        return (
+            f"postgresql+asyncpg://{user}:{password}"
+            f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
+        )
 
     @property
     def cors_origins(self) -> list[str]:

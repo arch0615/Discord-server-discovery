@@ -15,6 +15,7 @@ from pydantic import BaseModel, Field
 
 from backend import __version__
 from backend.core.config import Settings, get_settings
+from backend.core.database import check_database_health
 
 router = APIRouter(tags=["health"])
 
@@ -71,11 +72,23 @@ async def health() -> HealthResponse:
 async def readiness(response: Response) -> ReadinessResponse:
     """Report the state of each dependency.
 
-    Components register here as the phases that introduce them land; today the
-    application has no external dependencies wired up.
+    Further components register here as the phases that introduce them land.
     """
     settings: Settings = get_settings()
     components: list[ComponentHealth] = []
+
+    database = await check_database_health()
+    components.append(
+        ComponentHealth(
+            name="postgresql",
+            status="healthy" if database.reachable else "unavailable",
+            detail=(
+                f"{database.latency_ms} ms"
+                if database.reachable
+                else f"unreachable ({database.error})"
+            ),
+        )
+    )
 
     if any(component.status == "unavailable" for component in components):
         overall: Literal["healthy", "degraded", "unavailable"] = "unavailable"

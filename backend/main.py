@@ -17,6 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend import __version__
 from backend.api.router import api_router
 from backend.core.config import Settings, get_settings
+from backend.core.database import dispose_engine
 from backend.core.errors import register_exception_handlers
 from backend.core.logging import configure_logging, get_logger
 
@@ -27,8 +28,9 @@ logger = get_logger(__name__)
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Start-up and shut-down.
 
-    Resource pools (database, Redis, HTTP clients) are opened here and closed on
-    the way out as the phases that introduce them land.
+    The database pool is created lazily on first use and disposed here, so a
+    shut-down never leaves connections open. Redis and HTTP clients join this
+    sequence as their phases land.
     """
     settings: Settings = get_settings()
     configure_logging(settings)
@@ -44,6 +46,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     yield
 
     logger.info("Shutting down application")
+    await dispose_engine()
 
 
 def create_app() -> FastAPI:

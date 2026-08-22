@@ -133,6 +133,29 @@ The frontend reads `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_APP_NAME` from
 `frontend/.env.local`. These are inlined into the browser bundle at build time,
 so they must never hold a credential.
 
+### Local database
+
+The project ships a helper that runs PostgreSQL as the current user — no root
+access and no changes to a system-wide PostgreSQL:
+
+```bash
+scripts/dev-db.sh init      # create the cluster plus dev and test databases
+scripts/dev-db.sh start     # start it   (listens on 55432)
+scripts/dev-db.sh stop      # stop it
+scripts/dev-db.sh psql      # open a shell
+scripts/dev-db.sh destroy   # remove the cluster and its data
+```
+
+The cluster lives in `./pgdata` (git-ignored) and uses port 55432 so it cannot
+collide with a system PostgreSQL on 5432. Then point your `.env` at it:
+
+```
+DATABASE_URL=postgresql+asyncpg://discovery:devpassword@localhost:55432/discord_discovery
+```
+
+In production, set `DATABASE_URL` to a managed or containerised PostgreSQL and
+this script is not involved.
+
 ### Running the backend
 
 ```bash
@@ -156,7 +179,7 @@ Useful endpoints:
 | `GET /api/health/ready` | Readiness — per-dependency state, 503 when unavailable |
 | `/docs` | Interactive OpenAPI docs (disabled in production) |
 
-Worker and database instructions are added as those phases land.
+Worker instructions are added as those phases land.
 
 ---
 
