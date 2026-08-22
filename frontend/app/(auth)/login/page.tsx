@@ -15,7 +15,7 @@ export default function LoginPage() {
     <div className="flex min-h-screen items-center justify-center p-6">
       <div className="container-auth">
         <p className="text-center text-section font-semibold">{env.appName}</p>
-        <p className="text-secondary mt-1 mb-7 text-center text-table">
+        <p className="text-foreground-secondary mt-1 mb-7 text-center text-table">
           Discord Workforce Discovery Platform
         </p>
         <Placeholder>The sign-in form arrives with the authentication phase.</Placeholder>

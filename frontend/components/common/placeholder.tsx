@@ -15,7 +15,7 @@ export function Placeholder({ children, className }: PlaceholderProps) {
     <div
       className={cn(
         "rounded-card border border-dashed border-border-strong",
-        "p-8 text-table text-muted",
+        "p-8 text-table text-foreground-muted",
         className,
       )}
     >

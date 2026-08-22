@@ -16,7 +16,7 @@ export function PageHeader({ title, description, actions }: PageHeaderProps) {
       <div>
         <h1 className="text-page font-semibold">{title}</h1>
         {description ? (
-          <p className="text-secondary mt-1 text-body">{description}</p>
+          <p className="text-foreground-secondary mt-1 text-body">{description}</p>
         ) : null}
       </div>
       {actions ? <div className="flex shrink-0 gap-2">{actions}</div> : null}

@@ -9,7 +9,7 @@
  *
  *     primitive colour  ->  semantic token  ->  component token  ->  component
  *
- * Components must reference semantic utilities (bg-surface, text-muted,
+ * Components must reference semantic utilities (bg-surface, text-foreground-muted,
  * border-border). Raw hex values never appear in JSX.
  *
  * Dark is the primary and only theme. It is defined on :root rather than
@@ -32,11 +32,13 @@
   --color-border-strong: #34343e;
   --color-border-subtle: #202027;
 
-  /* ---------- Text ---------- */
+  /* ---------- Text ramp ---------- */
+  /* Named `foreground-*` because shadcn/ui treats bare `muted` and
+     `secondary` as surface colours; see docs/CONVENTIONS.md section 11. */
   --color-foreground: #f4f4f5;
-  --color-secondary: #a1a1aa;
-  --color-muted: #71717a;
-  --color-disabled: #52525b;
+  --color-foreground-secondary: #a1a1aa;
+  --color-foreground-muted: #71717a;
+  --color-foreground-disabled: #52525b;
 
   /* ---------- Primary accent ---------- */
   --color-primary: #5865f2;
@@ -66,6 +68,25 @@
   --color-relevance-weak: #f97316; /*  40-59 */
   --color-relevance-irrelevant: #ef4444; /*   0-39 */
 
+  /* ---------- shadcn/ui semantic contract ----------
+     shadcn components are consumed unmodified, so they need the names they
+     expect. Each one is an alias onto a design token above rather than a new
+     colour, keeping the design document the single source of truth. */
+  --color-card: #111116; /* = surface            */
+  --color-card-foreground: #f4f4f5;
+  --color-popover: #16161c; /* = surface-secondary  */
+  --color-popover-foreground: #f4f4f5;
+  --color-secondary: #1b1b22; /* = surface-elevated   */
+  --color-secondary-foreground: #f4f4f5;
+  --color-muted: #16161c; /* = surface-secondary  */
+  --color-muted-foreground: #a1a1aa; /* = foreground-secondary */
+  --color-accent: #202028; /* = surface-hover      */
+  --color-accent-foreground: #f4f4f5;
+  --color-destructive: #ef4444; /* = danger             */
+  --color-destructive-foreground: #ffffff;
+  --color-input: #2a2a32;
+  --color-ring: #5865f2; /* = primary            */
+
   /* ---------- Charts ---------- */
   --color-chart-grid: #27272f;
   --color-chart-axis: #71717a;
@@ -86,7 +107,7 @@
  * ============================================================================
  * Tailwind theme mapping
  * ============================================================================
- * Exposes the tokens above as Tailwind utilities: bg-surface, text-muted,
+ * Exposes the tokens above as Tailwind utilities: bg-surface, text-foreground-muted,
  * border-border-strong, text-relevance-excellent, and so on.
  */
 
@@ -104,9 +125,24 @@
   --color-border-subtle: var(--color-border-subtle);
 
   --color-foreground: var(--color-foreground);
+  --color-foreground-secondary: var(--color-foreground-secondary);
+  --color-foreground-muted: var(--color-foreground-muted);
+  --color-foreground-disabled: var(--color-foreground-disabled);
+
+  --color-card: var(--color-card);
+  --color-card-foreground: var(--color-card-foreground);
+  --color-popover: var(--color-popover);
+  --color-popover-foreground: var(--color-popover-foreground);
   --color-secondary: var(--color-secondary);
+  --color-secondary-foreground: var(--color-secondary-foreground);
   --color-muted: var(--color-muted);
-  --color-disabled: var(--color-disabled);
+  --color-muted-foreground: var(--color-muted-foreground);
+  --color-accent: var(--color-accent);
+  --color-accent-foreground: var(--color-accent-foreground);
+  --color-destructive: var(--color-destructive);
+  --color-destructive-foreground: var(--color-destructive-foreground);
+  --color-input: var(--color-input);
+  --color-ring: var(--color-ring);
 
   --color-primary: var(--color-primary);
   --color-primary-hover: var(--color-primary-hover);

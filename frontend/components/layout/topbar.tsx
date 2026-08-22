@@ -23,7 +23,7 @@ export function Topbar() {
         <span className="text-body font-medium">{current?.label ?? "Overview"}</span>
       </nav>
 
-      <div className="text-muted flex items-center gap-4 text-table">
+      <div className="text-foreground-muted flex items-center gap-4 text-table">
         <span>Search…</span>
         <span>Admin</span>
       </div>
