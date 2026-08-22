@@ -94,3 +94,53 @@ async def db_session(db_engine: object) -> AsyncIterator[AsyncSession]:
         if transaction.is_active:
             await transaction.rollback()
         await connection.close()
+
+
+@pytest.fixture
+async def api_client(app: FastAPI, db_session: AsyncSession) -> AsyncIterator[AsyncClient]:
+    """Client whose requests run inside the test's rolled-back transaction."""
+    from backend.api.deps import db_session as db_session_dep
+
+    async def _override() -> AsyncSession:
+        return db_session
+
+    app.dependency_overrides[db_session_dep] = _override
+    transport = ASGITransport(app=app)
+    async with AsyncClient(transport=transport, base_url="http://test") as client:
+        yield client
+    app.dependency_overrides.clear()
+
+
+@pytest.fixture
+async def admin_user(db_session: AsyncSession) -> object:
+    """A signed-in-capable admin account."""
+    from backend.core.security import hash_password
+    from backend.models.user import User, UserRole
+
+    user = User(
+        email="admin@test.local",
+        password_hash=hash_password("correct-horse-battery-staple"),
+        full_name="Test Admin",
+        role=UserRole.ADMIN,
+    )
+    db_session.add(user)
+    await db_session.flush()
+    return user
+
+
+@pytest.fixture
+async def admin_client(
+    api_client: AsyncClient, admin_user: object
+) -> AsyncIterator[AsyncClient]:
+    """Client carrying a valid admin session cookie."""
+    from backend.core.security import TokenType, create_token
+
+    settings = get_settings()
+    token = create_token(
+        admin_user.id,  # type: ignore[attr-defined]
+        token_type=TokenType.ACCESS,
+        role="admin",
+        settings=settings,
+    )
+    api_client.cookies.set(settings.auth_cookie_name, token)
+    yield api_client

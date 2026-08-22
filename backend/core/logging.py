@@ -11,6 +11,7 @@ from __future__ import annotations
 import json
 import logging
 import sys
+from collections.abc import MutableMapping
 from typing import Any
 
 from backend.core.config import Settings
@@ -110,6 +111,28 @@ def configure_logging(settings: Settings) -> None:
         logger.propagate = True
 
 
-def get_logger(name: str) -> logging.Logger:
+class SafeExtraLogger(logging.LoggerAdapter[logging.Logger]):
+    """Logger that will not crash on a colliding ``extra`` key.
+
+    Python raises ``KeyError: Attempt to overwrite 'name' in LogRecord`` when
+    ``extra`` carries a key that shadows a built-in record attribute — and
+    ``name``, ``module``, ``filename``, and ``message`` are all natural things
+    to want to log. Raising from a log call means a logging mistake takes down
+    the request it was describing. Colliding keys are renamed instead.
+    """
+
+    def process(
+        self, msg: object, kwargs: MutableMapping[str, Any]
+    ) -> tuple[object, MutableMapping[str, Any]]:
+        extra = kwargs.get("extra")
+        if extra:
+            kwargs["extra"] = {
+                (f"ctx_{key}" if key in _RESERVED else key): value
+                for key, value in extra.items()
+            }
+        return msg, kwargs
+
+
+def get_logger(name: str) -> SafeExtraLogger:
     """Return a module logger. Prefer ``get_logger(__name__)``."""
-    return logging.getLogger(name)
+    return SafeExtraLogger(logging.getLogger(name), {})

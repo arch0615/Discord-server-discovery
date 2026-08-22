@@ -186,6 +186,7 @@ uv run uvicorn backend.main:app --reload       # http://localhost:8000
 | `uv run alembic downgrade -1` | Roll back one migration |
 | `uv run alembic revision --autogenerate -m "..."` | Generate a migration from model changes |
 | `uv run python scripts/create_user.py --email you@example.com` | Create an operator account |
+| `uv run python scripts/seed.py` | Load reference data (idempotent) |
 
 Migrations resolve their target database in this order: a URL set explicitly on
 the Alembic config, then `ALEMBIC_DATABASE_URL`, then the application settings —
@@ -202,6 +203,8 @@ Useful endpoints:
 | `POST /api/auth/logout` | Clear the session |
 | `GET /api/auth/me` | The signed-in account |
 | `POST /api/auth/refresh` | Roll the session forward |
+| `GET/POST /api/occupations` | List and create discovery targets |
+| `PATCH/DELETE /api/occupations/{id}` | Update, deactivate, or remove one |
 | `/docs` | Interactive OpenAPI docs (disabled in production) |
 
 Worker instructions are added as those phases land.
