@@ -47,11 +47,12 @@ async def test_application_errors_map_to_their_status(
 
 
 async def test_unexpected_error_does_not_leak_internals(app: FastAPI) -> None:
-    secret = "connection string postgres://user:hunter2@db/prod"
+    # A fake credential the handler must never echo back to the client.
+    sensitive_detail = "connection string postgres://user:hunter2@db/prod"
 
     @app.get("/api/_boom")
     async def _boom() -> None:
-        raise RuntimeError(secret)
+        raise RuntimeError(sensitive_detail)
 
     transport = ASGITransport(app=app, raise_app_exceptions=False)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
@@ -60,6 +61,6 @@ async def test_unexpected_error_does_not_leak_internals(app: FastAPI) -> None:
     assert response.status_code == 500
     body = response.json()
     assert body["code"] == "internal_error"
-    assert secret not in response.text
+    assert sensitive_detail not in response.text
     assert "RuntimeError" not in response.text
     assert "Traceback" not in response.text
