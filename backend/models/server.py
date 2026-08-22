@@ -119,6 +119,13 @@ class DiscordServer(Base, TimestampMixin):
     )
     last_validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
+    # Set when this record was merged into another. The row is kept rather than
+    # deleted so a merge is reversible and its discovery history survives —
+    # merging is destructive and the wrong merge must be undoable.
+    merged_into_id: Mapped[int | None] = mapped_column(
+        ForeignKey("discord_servers.id", ondelete="SET NULL"), index=True
+    )
+
     invites: Mapped[list[DiscordInvite]] = relationship(
         back_populates="server", cascade="all, delete-orphan", lazy="selectin"
     )
@@ -292,3 +299,45 @@ class BlockedServer(Base, TimestampMixin):
     blocked_by_user_id: Mapped[int | None] = mapped_column(
         ForeignKey("users.id", ondelete="SET NULL")
     )
+
+
+class DuplicateCandidate(Base, TimestampMixin):
+    """A pair of records that might be the same community.
+
+    Guild ID and invite code are exact identifiers, so matches on them are
+    merged automatically. Name and metadata similarity is not an identifier: a
+    great many communities are called "Job Hub" or "Warehouse", and merging on
+    resemblance destroys real records. Those pairs are recorded here for a human
+    to decide (deduplication priority 4, docs/CONVENTIONS.md section 8).
+    """
+
+    __tablename__ = "duplicate_candidates"
+    __table_args__ = (
+        UniqueConstraint("server_id", "candidate_id", name="uq_duplicate_candidates_pair"),
+        CheckConstraint("server_id <> candidate_id", name="not_self_referential"),
+        CheckConstraint("similarity >= 0 AND similarity <= 1", name="similarity_range"),
+        CheckConstraint("status IN ('pending', 'merged', 'rejected')", name="status_valid"),
+        Index("ix_duplicate_candidates_status_similarity", "status", "similarity"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    server_id: Mapped[int] = mapped_column(
+        ForeignKey("discord_servers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    candidate_id: Mapped[int] = mapped_column(
+        ForeignKey("discord_servers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+
+    similarity: Mapped[float] = mapped_column(Float, nullable=False)
+    #: Human-readable explanation of why these looked alike.
+    reason: Mapped[str] = mapped_column(String(300), nullable=False)
+    #: pending until an operator decides.
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="pending")
+    reviewed_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )
+    reviewed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
