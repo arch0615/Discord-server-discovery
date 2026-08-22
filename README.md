@@ -133,7 +133,30 @@ The frontend reads `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_APP_NAME` from
 `frontend/.env.local`. These are inlined into the browser bundle at build time,
 so they must never hold a credential.
 
-Backend run instructions are added as those phases land.
+### Running the backend
+
+```bash
+uv sync                                        # creates .venv, installs deps
+uv run uvicorn backend.main:app --reload       # http://localhost:8000
+```
+
+| Command | Purpose |
+|---------|---------|
+| `uv run uvicorn backend.main:app --reload` | Development server |
+| `uv run pytest` | Test suite |
+| `uv run ruff check .` | Lint |
+| `uv run ruff format .` | Format |
+| `uv run mypy backend/` | Strict type check |
+
+Useful endpoints:
+
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /api/health` | Liveness — touches nothing external |
+| `GET /api/health/ready` | Readiness — per-dependency state, 503 when unavailable |
+| `/docs` | Interactive OpenAPI docs (disabled in production) |
+
+Worker and database instructions are added as those phases land.
 
 ---
 

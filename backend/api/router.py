@@ -1,0 +1,16 @@
+"""Root API router.
+
+Every resource router is mounted here under the ``/api`` prefix, so the reverse
+proxy can route ``/api/`` to this service and ``/`` to the frontend — which is
+what keeps the two same-site and lets authentication use an httpOnly cookie
+(docs/CONVENTIONS.md section 10).
+"""
+
+from __future__ import annotations
+
+from fastapi import APIRouter
+
+from backend.api.routes import health
+
+api_router = APIRouter(prefix="/api")
+api_router.include_router(health.router)
