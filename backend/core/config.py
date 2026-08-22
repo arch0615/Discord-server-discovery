@@ -114,6 +114,18 @@ class Settings(BaseSettings):
     # costs money per call, so this is the line between them.
     ai_min_keyword_score: int = 30
 
+    # Model used for classification. This is short-text classification over a
+    # few hundred words, which a small fast model handles well; the setting
+    # exists so that is a deployment decision rather than a code one.
+    anthropic_model: str = "claude-haiku-4-5"
+    openai_model: str = "gpt-4o-mini"
+    ai_max_output_tokens: int = 512
+    ai_timeout_seconds: int = 30
+    ai_max_retries: int = 2
+    # Classifications per day, so a runaway job cannot spend a month's budget
+    # in an afternoon (use case UC-94).
+    ai_daily_limit: int = 2000
+
     # ---------- Discord invite validation ----------
     discord_api_base_url: str = "https://discord.com/api/v10"
     # Deliberately conservative. Discord rate limits aggressively and this is

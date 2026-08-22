@@ -18,6 +18,7 @@ dependencies = [
     "httpx>=0.28",
     "beautifulsoup4>=4.14",
     "lxml>=6.0",
+    "anthropic>=0.75",
 ]
 
 [project.optional-dependencies]
@@ -25,6 +26,8 @@ dependencies = [
 # hundred megabytes, and the great majority of pages do not need one — a
 # deployment that never enables it should not pay that cost.
 browser = ["playwright>=1.56"]
+# Alternative AI provider. Only needed when AI_PROVIDER=openai.
+openai = ["openai>=2.0"]
 
 [dependency-groups]
 dev = [
@@ -101,6 +104,12 @@ disallow_untyped_defs = false
 # Generated migration scripts are not hand-maintained code.
 module = ["migrations.versions.*"]
 ignore_errors = true
+
+[[tool.mypy.overrides]]
+# The OpenAI SDK is an alternative provider, not a dependency. A deployment
+# using Anthropic should not have to install it for the checks to pass.
+module = ["openai.*"]
+ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
 # Playwright is an optional extra. Type checking must pass without it installed,
