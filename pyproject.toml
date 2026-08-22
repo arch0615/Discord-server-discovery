@@ -20,6 +20,12 @@ dependencies = [
     "lxml>=6.0",
 ]
 
+[project.optional-dependencies]
+# Browser rendering is opt-in. Installing it pulls a browser binary of a few
+# hundred megabytes, and the great majority of pages do not need one — a
+# deployment that never enables it should not pay that cost.
+browser = ["playwright>=1.56"]
+
 [dependency-groups]
 dev = [
     "pytest>=9.0",
@@ -95,6 +101,13 @@ disallow_untyped_defs = false
 # Generated migration scripts are not hand-maintained code.
 module = ["migrations.versions.*"]
 ignore_errors = true
+
+[[tool.mypy.overrides]]
+# Playwright is an optional extra. Type checking must pass without it installed,
+# since a deployment that never renders pages should not have to install a
+# browser to run the checks.
+module = ["playwright.*"]
+ignore_missing_imports = true
 
 # ---------------------------------------------------------------------------
 # pytest

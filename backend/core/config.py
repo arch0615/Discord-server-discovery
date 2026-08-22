@@ -81,6 +81,14 @@ class Settings(BaseSettings):
     crawler_timeout_seconds: int = 20
     crawler_respect_robots_txt: bool = True
 
+    # Browser rendering for pages that need JavaScript. Off by default: it is
+    # an order of magnitude slower and heavier than an HTTP fetch, and most
+    # pages do not need it.
+    crawler_browser_enabled: bool = False
+    crawler_browser_timeout_seconds: int = 25
+    # Pages rendered concurrently. Each is a browser tab holding real memory.
+    crawler_browser_concurrency: int = 2
+
     # ---------- Search providers ----------
     search_provider_default: str = "brave"
     brave_search_api_key: str = ""
