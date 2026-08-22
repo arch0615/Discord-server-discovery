@@ -1,0 +1,294 @@
+"""Discovered communities, their invites, sources, and human review.
+
+The canonical-server pattern is central here: one ``DiscordServer`` row per real
+community, with every place it was found preserved as a separate
+``ServerSource`` row (use case UC-20). Rediscovering a known community adds a
+source and updates ``last_seen_at`` rather than creating a duplicate
+(use case UC-64).
+"""
+
+from __future__ import annotations
+
+from datetime import datetime
+from typing import TYPE_CHECKING
+
+from sqlalchemy import (
+    CheckConstraint,
+    DateTime,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    func,
+)
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from backend.core.enums import InviteStatus, ReviewStatus, SourceType
+from backend.models.base import Base, TimestampMixin, enum_column
+
+if TYPE_CHECKING:
+    from backend.models.classification import ClassificationResult
+    from backend.models.occupation import Occupation
+
+
+class DiscordServer(Base, TimestampMixin):
+    """A canonical community record."""
+
+    __tablename__ = "discord_servers"
+    __table_args__ = (
+        # Guild ID is the authoritative identity, but it is only known once an
+        # invite resolves — so it is nullable, and unique only among rows that
+        # have one.
+        UniqueConstraint("guild_id", name="uq_discord_servers_guild_id"),
+        CheckConstraint(
+            "keyword_score >= 0 AND keyword_score <= 100", name="keyword_score_range"
+        ),
+        CheckConstraint(
+            "ai_relevance_score IS NULL OR "
+            "(ai_relevance_score >= 0 AND ai_relevance_score <= 100)",
+            name="ai_relevance_score_range",
+        ),
+        CheckConstraint(
+            "ai_confidence IS NULL OR (ai_confidence >= 0 AND ai_confidence <= 1)",
+            name="ai_confidence_range",
+        ),
+        CheckConstraint(
+            "relevance_score >= 0 AND relevance_score <= 100",
+            name="relevance_score_range",
+        ),
+        # Counts are unknown-or-non-negative; null means "not publicly
+        # available" and must never be coerced to zero (use case UC-31).
+        CheckConstraint(
+            "member_count IS NULL OR member_count >= 0", name="member_count_non_negative"
+        ),
+        CheckConstraint(
+            "online_count IS NULL OR online_count >= 0", name="online_count_non_negative"
+        ),
+        # Composite indexes matching the server table's common filter
+        # combinations. relevance_score carries its own index for the default
+        # ordering.
+        Index("ix_discord_servers_country_language", "country", "language"),
+        Index(
+            "ix_discord_servers_review_relevance",
+            "review_status",
+            "relevance_score",
+        ),
+        Index(
+            "ix_discord_servers_discovered_relevance",
+            "first_discovered_at",
+            "relevance_score",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    guild_id: Mapped[str | None] = mapped_column(String(32))
+    name: Mapped[str] = mapped_column(String(200), nullable=False, index=True)
+    description: Mapped[str | None] = mapped_column(Text)
+    icon_url: Mapped[str | None] = mapped_column(String(500))
+
+    member_count: Mapped[int | None] = mapped_column(Integer)
+    online_count: Mapped[int | None] = mapped_column(Integer)
+
+    language: Mapped[str | None] = mapped_column(String(40), index=True)
+    language_confidence: Mapped[float | None] = mapped_column(Float)
+    country: Mapped[str | None] = mapped_column(String(80), index=True)
+    country_confidence: Mapped[float | None] = mapped_column(Float)
+    industry: Mapped[str | None] = mapped_column(String(120))
+
+    # --- Relevance: three stored inputs, one derived score ---
+    keyword_score: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    ai_relevance_score: Mapped[float | None] = mapped_column(Float)
+    ai_confidence: Mapped[float | None] = mapped_column(Float)
+    relevance_score: Mapped[float] = mapped_column(
+        Float, nullable=False, default=0.0, index=True
+    )
+
+    review_status: Mapped[ReviewStatus] = mapped_column(
+        enum_column(ReviewStatus), nullable=False, default=ReviewStatus.UNREVIEWED
+    )
+
+    first_discovered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False, index=True
+    )
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    last_validated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    invites: Mapped[list[DiscordInvite]] = relationship(
+        back_populates="server", cascade="all, delete-orphan", lazy="selectin"
+    )
+    sources: Mapped[list[ServerSource]] = relationship(
+        back_populates="server", cascade="all, delete-orphan", lazy="selectin"
+    )
+    occupation_links: Mapped[list[ServerOccupation]] = relationship(
+        back_populates="server", cascade="all, delete-orphan", lazy="selectin"
+    )
+    classifications: Mapped[list[ClassificationResult]] = relationship(
+        back_populates="server", cascade="all, delete-orphan"
+    )
+    reviews: Mapped[list[ServerReview]] = relationship(
+        back_populates="server", cascade="all, delete-orphan"
+    )
+
+
+class DiscordInvite(Base, TimestampMixin):
+    """One public invite pointing at a community.
+
+    A community can have several invites in different states; it remains
+    reachable while at least one is valid (use case UC-63).
+    """
+
+    __tablename__ = "discord_invites"
+    __table_args__ = (
+        UniqueConstraint("invite_code", name="uq_discord_invites_invite_code"),
+        Index("ix_discord_invites_status_checked", "status", "last_checked_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    server_id: Mapped[int | None] = mapped_column(
+        ForeignKey("discord_servers.id", ondelete="CASCADE"), index=True
+    )
+
+    invite_code: Mapped[str] = mapped_column(String(64), nullable=False)
+    invite_url: Mapped[str] = mapped_column(String(200), nullable=False)
+    status: Mapped[InviteStatus] = mapped_column(
+        enum_column(InviteStatus), nullable=False, default=InviteStatus.UNKNOWN
+    )
+
+    first_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+    last_checked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+    # Retry bookkeeping, so a transient failure is retried and a permanent one
+    # is not retried forever.
+    check_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(String(300))
+    next_check_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+
+    server: Mapped[DiscordServer | None] = relationship(back_populates="invites")
+
+
+class ServerSource(Base, TimestampMixin):
+    """Where a community was discovered.
+
+    Every discovery is kept, even when the same community is found repeatedly,
+    because this table is what makes source effectiveness measurable
+    (use cases UC-20, UC-47).
+    """
+
+    __tablename__ = "server_sources"
+    __table_args__ = (
+        UniqueConstraint("server_id", "source_url", name="uq_server_sources_server_url"),
+        Index("ix_server_sources_type_discovered", "source_type", "discovered_at"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    server_id: Mapped[int] = mapped_column(
+        ForeignKey("discord_servers.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    query_id: Mapped[int | None] = mapped_column(
+        ForeignKey("search_queries.id", ondelete="SET NULL"), index=True
+    )
+
+    source_type: Mapped[SourceType] = mapped_column(enum_column(SourceType), nullable=False)
+    source_url: Mapped[str] = mapped_column(String(1000), nullable=False)
+    source_title: Mapped[str | None] = mapped_column(String(500))
+    source_snippet: Mapped[str | None] = mapped_column(Text)
+
+    discovered_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    server: Mapped[DiscordServer] = relationship(back_populates="sources")
+
+
+class ServerOccupation(Base):
+    """Links a community to an occupation it is relevant to.
+
+    ``assigned_by`` records provenance — keyword matching, the classifier, or a
+    human — because a human correction must be distinguishable from a model
+    guess when auditing why a server carries a label (use case UC-79).
+    """
+
+    __tablename__ = "server_occupations"
+    __table_args__ = (
+        CheckConstraint("confidence >= 0 AND confidence <= 1", name="confidence_range"),
+        CheckConstraint("assigned_by IN ('keyword', 'ai', 'human')", name="assigned_by_valid"),
+    )
+
+    server_id: Mapped[int] = mapped_column(
+        ForeignKey("discord_servers.id", ondelete="CASCADE"), primary_key=True
+    )
+    occupation_id: Mapped[int] = mapped_column(
+        ForeignKey("occupations.id", ondelete="CASCADE"), primary_key=True, index=True
+    )
+    confidence: Mapped[float] = mapped_column(Float, nullable=False, default=0.0)
+    assigned_by: Mapped[str] = mapped_column(String(16), nullable=False, default="ai")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    server: Mapped[DiscordServer] = relationship(back_populates="occupation_links")
+    occupation: Mapped[Occupation] = relationship(back_populates="server_links")
+
+
+class ServerReview(Base):
+    """A human verdict on a community.
+
+    Reviews are append-only history rather than a mutable field, so a change of
+    mind is auditable and an earlier judgement is never silently overwritten
+    (use case UC-80). The current verdict is mirrored onto
+    ``DiscordServer.review_status`` for filtering.
+    """
+
+    __tablename__ = "server_reviews"
+    __table_args__ = (Index("ix_server_reviews_server_created", "server_id", "created_at"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    server_id: Mapped[int] = mapped_column(
+        ForeignKey("discord_servers.id", ondelete="CASCADE"), nullable=False
+    )
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+
+    status: Mapped[ReviewStatus] = mapped_column(enum_column(ReviewStatus), nullable=False)
+    note: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), nullable=False
+    )
+
+    server: Mapped[DiscordServer] = relationship(back_populates="reviews")
+
+
+class BlockedServer(Base, TimestampMixin):
+    """A community excluded from future discovery results (use case UC-39).
+
+    Keyed by guild ID and invite code rather than by row id, so a block survives
+    the community being rediscovered through a different source or invite.
+    """
+
+    __tablename__ = "blocked_servers"
+    __table_args__ = (
+        UniqueConstraint("guild_id", name="uq_blocked_servers_guild_id"),
+        UniqueConstraint("invite_code", name="uq_blocked_servers_invite_code"),
+        CheckConstraint(
+            "guild_id IS NOT NULL OR invite_code IS NOT NULL",
+            name="identity_present",
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    guild_id: Mapped[str | None] = mapped_column(String(32))
+    invite_code: Mapped[str | None] = mapped_column(String(64))
+    name: Mapped[str | None] = mapped_column(String(200))
+    reason: Mapped[str | None] = mapped_column(Text)
+    blocked_by_user_id: Mapped[int | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL")
+    )

@@ -2,14 +2,25 @@
 
 from __future__ import annotations
 
+import os
 from collections.abc import AsyncIterator, Iterator
 
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from backend.core.config import Settings, get_settings
 from backend.main import create_app
+from backend.models import Base
+
+# Integration tests need a real PostgreSQL: the schema uses JSONB, partial
+# uniqueness, and CHECK constraints that SQLite cannot express, so testing
+# against SQLite would validate a different schema than the one that ships.
+TEST_DATABASE_URL = os.environ.get(
+    "TEST_DATABASE_URL",
+    "postgresql+asyncpg://discovery:devpassword@localhost:55432/discord_discovery_test",
+)
 
 
 @pytest.fixture(autouse=True, scope="session")
@@ -42,3 +53,44 @@ async def client(app: FastAPI) -> AsyncIterator[AsyncClient]:
     transport = ASGITransport(app=app)
     async with AsyncClient(transport=transport, base_url="http://test") as http_client:
         yield http_client
+
+
+@pytest.fixture(scope="session")
+async def db_engine() -> AsyncIterator[object]:
+    """Session-scoped engine with the schema built once from the models."""
+    engine = create_async_engine(TEST_DATABASE_URL, poolclass=None)
+    try:
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.drop_all)
+            await connection.run_sync(Base.metadata.create_all)
+    except Exception as exc:  # pragma: no cover - environment problem, not a test failure
+        await engine.dispose()
+        pytest.skip(f"Test database unavailable ({type(exc).__name__}): {exc}")
+
+    yield engine
+    await engine.dispose()
+
+
+@pytest.fixture
+async def db_session(db_engine: object) -> AsyncIterator[AsyncSession]:
+    """A session wrapped in a transaction that is rolled back after each test.
+
+    Each test therefore sees a clean database without paying to recreate the
+    schema, and tests cannot leak rows into one another.
+    """
+    connection = await db_engine.connect()  # type: ignore[attr-defined]
+    transaction = await connection.begin()
+    factory = async_sessionmaker(bind=connection, expire_on_commit=False)
+    session = factory()
+
+    try:
+        yield session
+    finally:
+        # Roll the session back first: a test that deliberately triggers an
+        # IntegrityError leaves the session in a failed state, and closing it
+        # without rolling back leaves the outer transaction deassociated.
+        await session.rollback()
+        await session.close()
+        if transaction.is_active:
+            await transaction.rollback()
+        await connection.close()

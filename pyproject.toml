@@ -85,5 +85,10 @@ disallow_untyped_defs = false
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 asyncio_mode = "auto"
+# The database engine and schema are built once per session. Both the fixture
+# and the tests must therefore share one event loop, or asyncpg connections
+# created in the fixture's loop are unusable from a test's loop.
+asyncio_default_fixture_loop_scope = "session"
+asyncio_default_test_loop_scope = "session"
 addopts = "-q --strict-markers"
 filterwarnings = ["error"]
