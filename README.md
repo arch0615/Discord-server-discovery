@@ -113,7 +113,27 @@ uv sync                      # creates .venv and installs backend dependencies
 cd frontend && npm install && cd ..
 ```
 
-Per-service run instructions are added to this README as each phase lands.
+### Running the frontend
+
+```bash
+cd frontend
+cp ../.env.example .env.local      # then trim to the NEXT_PUBLIC_* values
+npm run dev                        # http://localhost:3000
+```
+
+| Script | Purpose |
+|--------|---------|
+| `npm run dev` | Development server with hot reload |
+| `npm run build` | Production build |
+| `npm run start` | Serve a production build |
+| `npm run lint` | ESLint |
+| `npm run typecheck` | `tsc --noEmit` |
+
+The frontend reads `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_APP_NAME` from
+`frontend/.env.local`. These are inlined into the browser bundle at build time,
+so they must never hold a credential.
+
+Backend run instructions are added as those phases land.
 
 ---
 

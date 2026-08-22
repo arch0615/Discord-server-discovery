@@ -1,21 +1,27 @@
-import type { Metadata } from "next";
+"use client";
 
-import { Placeholder } from "@/components/common/placeholder";
+import { CategoryBarChart } from "@/components/charts/category-bar-chart";
+import { DiscoveryActivityChart } from "@/components/charts/activity-chart";
+import { RelevanceDistributionChart } from "@/components/charts/relevance-distribution-chart";
+import { DashboardMetrics } from "@/components/dashboard/dashboard-metrics";
 import { PageHeader } from "@/components/layout/page-header";
-
-export const metadata: Metadata = { title: "Dashboard" };
+import {
+  useServersByCountry,
+  useServersByOccupation,
+  useServersBySource,
+} from "@/lib/api/hooks";
 
 /**
- * Dashboard layout (design architecture.txt sections 15 and 67).
+ * Dashboard (design architecture.txt sections 15 and 67).
  *
- * Establishes the responsive grid only — metric values, charts, and health
- * data are filled in by the phases that introduce their backing endpoints.
- *
- *   metrics      4 across on desktop, 2 on tablet, 1 on mobile
- *   activity     2/3 + 1/3 split on desktop, stacked below
- *   recent       2/3 + 1/3 split on desktop, stacked below
+ * Every panel fetches independently, so one failing endpoint degrades a single
+ * card rather than the page (use case UC-98).
  */
 export default function DashboardPage() {
+  const byOccupation = useServersByOccupation();
+  const bySource = useServersBySource();
+  const byCountry = useServersByCountry();
+
   return (
     <div className="container-data">
       <PageHeader
@@ -23,21 +29,29 @@ export default function DashboardPage() {
         description="Overview of discovery activity, server totals, and source health."
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <Placeholder className="h-28">Total Servers</Placeholder>
-        <Placeholder className="h-28">Valid Invites</Placeholder>
-        <Placeholder className="h-28">High-Relevance Servers</Placeholder>
-        <Placeholder className="h-28">Servers Found Today</Placeholder>
+      <DashboardMetrics />
+
+      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
+        <DiscoveryActivityChart days={30} className="xl:col-span-2" />
+        <CategoryBarChart
+          title="Servers by occupation"
+          subtitle="Top occupations by discovered communities"
+          query={byOccupation}
+        />
       </div>
 
       <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <Placeholder className="h-72 xl:col-span-2">Discovery Activity</Placeholder>
-        <Placeholder className="h-72">Servers by Occupation</Placeholder>
-      </div>
-
-      <div className="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <Placeholder className="h-72 xl:col-span-2">Recent Discoveries</Placeholder>
-        <Placeholder className="h-72">Source Health</Placeholder>
+        <RelevanceDistributionChart />
+        <CategoryBarChart
+          title="Servers by source"
+          subtitle="Which sources produce communities"
+          query={bySource}
+        />
+        <CategoryBarChart
+          title="Servers by country"
+          subtitle="Inferred geographic focus"
+          query={byCountry}
+        />
       </div>
     </div>
   );

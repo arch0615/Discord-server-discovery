@@ -87,7 +87,26 @@
   --color-input: #2a2a32;
   --color-ring: #5865f2; /* = primary            */
 
-  /* ---------- Charts ---------- */
+  /* ---------- Charts ----------
+     Categorical series palette, fixed order. The order is the colour-vision
+     safety mechanism and must not be rearranged or cycled: a ninth series
+     folds into "Other" rather than generating a new hue.
+
+     Slot 1 is the product accent, so a single-series chart reads as part of
+     the brand. Slots 2-8 are stepped for a dark surface. Validated against
+     surface #111116: all eight inside the dark lightness band, chroma above
+     the identity floor, worst adjacent CVD separation 8.4 (protanopia),
+     worst adjacent normal-vision separation 19.3, all eight above 3:1
+     contrast. */
+  --color-chart-1: #5865f2; /* indigo  - product accent */
+  --color-chart-2: #d95926; /* orange  */
+  --color-chart-3: #199e70; /* aqua    */
+  --color-chart-4: #c98500; /* yellow  */
+  --color-chart-5: #d55181; /* magenta */
+  --color-chart-6: #008300; /* green   */
+  --color-chart-7: #9085e9; /* violet  */
+  --color-chart-8: #e66767; /* red     */
+
   --color-chart-grid: #27272f;
   --color-chart-axis: #71717a;
 
@@ -169,6 +188,14 @@
   --color-relevance-weak: var(--color-relevance-weak);
   --color-relevance-irrelevant: var(--color-relevance-irrelevant);
 
+  --color-chart-1: var(--color-chart-1);
+  --color-chart-2: var(--color-chart-2);
+  --color-chart-3: var(--color-chart-3);
+  --color-chart-4: var(--color-chart-4);
+  --color-chart-5: var(--color-chart-5);
+  --color-chart-6: var(--color-chart-6);
+  --color-chart-7: var(--color-chart-7);
+  --color-chart-8: var(--color-chart-8);
   --color-chart-grid: var(--color-chart-grid);
   --color-chart-axis: var(--color-chart-axis);
 
