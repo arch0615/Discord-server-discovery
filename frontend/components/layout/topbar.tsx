@@ -4,6 +4,8 @@ import { usePathname } from "next/navigation";
 
 import { allNavItems } from "@/lib/navigation";
 
+import { UserMenu } from "./user-menu";
+
 /**
  * Compact application header.
  *
@@ -23,9 +25,9 @@ export function Topbar() {
         <span className="text-body font-medium">{current?.label ?? "Overview"}</span>
       </nav>
 
-      <div className="text-foreground-muted flex items-center gap-4 text-table">
-        <span>Search…</span>
-        <span>Admin</span>
+      <div className="flex items-center gap-3">
+        <span className="text-foreground-muted text-table">Search…</span>
+        <UserMenu />
       </div>
     </header>
   );

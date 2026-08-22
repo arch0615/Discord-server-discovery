@@ -63,7 +63,12 @@ export function describeError(error: unknown): string {
 
   if (error instanceof ApiError) {
     if (error.isAuthError) {
-      return "Your session has expired. Sign in again to continue.";
+      // The backend distinguishes these — "Incorrect email or password" on a
+      // failed sign-in, "Your session has expired" on a dead token — so its
+      // message is passed through. Flattening both to "session expired" tells
+      // someone mistyping a password to sign in again, which is not the
+      // problem.
+      return error.message;
     }
     if (error.status === 404) {
       return "That record no longer exists.";
