@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Inter } from "next/font/google";
 
+import { Providers } from "@/components/providers";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { env } from "@/lib/env";
 
@@ -39,7 +40,9 @@ export default function RootLayout({
   return (
     <html lang="en" data-theme="dark" className={inter.variable}>
       <body className="bg-background text-foreground font-sans antialiased">
-        <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
+        <Providers>
+          <TooltipProvider delayDuration={200}>{children}</TooltipProvider>
+        </Providers>
       </body>
     </html>
   );
