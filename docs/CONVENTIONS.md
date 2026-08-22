@@ -159,8 +159,20 @@ Every merge is reversible; the originating sources are always preserved.
   internal services from inside the network.
 - Apply a per-domain rate limit with exponential backoff and jitter.
 - Send the crawler `User-Agent` from `CRAWLER_USER_AGENT`, including a contact URL.
-- Discord invite validation uses its own dedicated, conservative rate limiter and queue,
-  independent of the general crawler limits.
+- Discord invite validation uses its own dedicated, conservative rate limiter,
+  independent of the crawler's, and every call queues behind a single key —
+  Discord's limits are per-IP, so keying per invite would let a thousand lookups
+  go out at once and defeat the mechanism.
+- A 429 from Discord pauses *all* validation, not just the call that received
+  it, and its `retry_after` is always honoured. When it cannot be parsed, back
+  off conservatively: guessing short is how a temporary limit becomes a ban.
+- Revalidation is tiered by invite state, never uniform. At ten thousand
+  invites, a daily cycle is 10,000 requests a day and a fourteen-day cycle is
+  714 — the difference between sustainable and blocked. `estimate_daily_requests()`
+  exists so this is reasoned about rather than discovered in production.
+- Discord being unreachable never marks an invite invalid. An outage says
+  nothing about the invite, and marking it invalid deletes a working community
+  from the results.
 - One failing source never fails a discovery job. Adapters are isolated.
 - A source that cannot be accessed within its own terms and anti-abuse rules is
   dropped, not worked around.

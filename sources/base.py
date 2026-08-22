@@ -52,44 +52,39 @@ class ProviderHealth:
     checked_at: datetime = field(default_factory=lambda: datetime.now(UTC))
 
 
-class SourceAdapter(abc.ABC):
-    """Common behaviour for every discovery source."""
+class RateLimitedClient:
+    """Outbound calls under a rate limit, with retries.
+
+    Shared by discovery sources and by the Discord invite validator. The
+    validator is not a discovery source — it finds nothing — but it makes
+    outbound calls that need exactly this treatment, and making it pretend to
+    be a source just to inherit the behaviour would be worse than sharing it.
+    """
 
     #: Stable identifier used in configuration, logs, and health reporting.
     name: str
-    #: Which kind of source this is, for attribution on discovered servers.
-    source_type: SourceType
-    #: Default limits. An operator can override these per source.
+    #: Default limits. An operator can override these per target.
     default_policy: RateLimitPolicy = RateLimitPolicy()
+    #: Limiter key. Defaults to the name; override when several callers must
+    #: share one bucket, as Discord's per-IP limits require.
+    limiter_key: str | None = None
 
     def __init__(self, rate_limiter: RateLimiter | None = None) -> None:
         self.rate_limiter = rate_limiter or RateLimiter()
-        self.rate_limiter.configure(self.name, self.default_policy)
+        self.rate_limiter.configure(self.target, self.default_policy)
 
     @property
-    @abc.abstractmethod
-    def is_configured(self) -> bool:
-        """Whether this source has what it needs to run.
-
-        A source without credentials is skipped by a discovery job rather than
-        reported as failing — nothing is broken, it simply was not set up.
-        """
-
-    @abc.abstractmethod
-    async def health_check(self) -> ProviderHealth:
-        """Report the source's current state without doing real work."""
+    def target(self) -> str:
+        """The rate limiter key this caller queues behind."""
+        return self.limiter_key or self.name
 
     async def close(self) -> None:
         """Release any held resources. Safe to call more than once.
 
-        A concrete no-op rather than abstract: most adapters hold nothing, and
+        A concrete no-op rather than abstract: most callers hold nothing, and
         forcing every one to write an empty override adds noise without safety.
         """
         return None
-
-    # ------------------------------------------------------------------
-    # Shared execution machinery
-    # ------------------------------------------------------------------
 
     async def _guarded[T](self, operation: str, call: Callable[[], Awaitable[T]]) -> T:
         """Run one outbound call under the rate limit, with retries.
@@ -101,29 +96,29 @@ class SourceAdapter(abc.ABC):
         target, and honouring it is not optional — ignoring it is what turns a
         temporary limit into a ban. But it is not waited out *inline*: a
         thirty-second hold would park a worker doing nothing, and any other
-        call to the same source would queue behind it. When the remaining block
+        call to the same target would queue behind it. When the remaining block
         is longer than our own backoff would have been, the call fails fast and
         the block stays in place, so the scheduler retries later while the
-        worker moves on to a different source.
+        worker moves on.
         """
-        policy = self.rate_limiter.policy_for(self.name)
+        policy = self.rate_limiter.policy_for(self.target)
         last_error: ProviderError | None = None
 
         for attempt in range(1, policy.max_retries + 1):
-            await self.rate_limiter.acquire(self.name)
+            await self.rate_limiter.acquire(self.target)
 
             try:
-                async with self.rate_limiter.slot(self.name):
+                async with self.rate_limiter.slot(self.target):
                     result = await call()
             except ProviderError as error:
                 last_error = error
 
                 if isinstance(error, ProviderRateLimited) and error.retry_after:
-                    self.rate_limiter.block(self.name, error.retry_after)
+                    self.rate_limiter.block(self.target, error.retry_after)
 
-                failures = self.rate_limiter.record_failure(self.name)
+                failures = self.rate_limiter.record_failure(self.target)
                 logger.warning(
-                    "Source call failed",
+                    "Outbound call failed",
                     extra={
                         "source": self.name,
                         "operation": operation,
@@ -138,10 +133,10 @@ class SourceAdapter(abc.ABC):
                     raise
 
                 backoff = policy.backoff_for(attempt)
-                blocked = self.rate_limiter.blocked_for(self.name)
+                blocked = self.rate_limiter.blocked_for(self.target)
                 if blocked > backoff:
                     logger.info(
-                        "Source blocked longer than backoff; deferring rather "
+                        "Target blocked longer than backoff; deferring rather "
                         "than holding the worker",
                         extra={
                             "source": self.name,
@@ -154,11 +149,30 @@ class SourceAdapter(abc.ABC):
                 await asyncio.sleep(backoff)
                 continue
 
-            self.rate_limiter.record_success(self.name)
+            self.rate_limiter.record_success(self.target)
             return result
 
-        # Unreachable: the loop either returns or raises.
         raise last_error if last_error else RuntimeError("retry loop exhausted")
+
+
+class SourceAdapter(RateLimitedClient, abc.ABC):
+    """Common behaviour for every discovery source."""
+
+    #: Which kind of source this is, for attribution on discovered servers.
+    source_type: SourceType
+
+    @property
+    @abc.abstractmethod
+    def is_configured(self) -> bool:
+        """Whether this source has what it needs to run.
+
+        A source without credentials is skipped by a discovery job rather than
+        reported as failing — nothing is broken, it simply was not set up.
+        """
+
+    @abc.abstractmethod
+    async def health_check(self) -> ProviderHealth:
+        """Report the source's current state without doing real work."""
 
 
 class SearchProvider(SourceAdapter):

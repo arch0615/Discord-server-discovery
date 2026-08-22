@@ -105,6 +105,29 @@ class Settings(BaseSettings):
     # an afternoon (use case UC-93). Zero disables the check.
     search_daily_request_limit: int = 1000
 
+    # ---------- Discord invite validation ----------
+    discord_api_base_url: str = "https://discord.com/api/v10"
+    # Deliberately conservative. Discord rate limits aggressively and this is
+    # the single largest operational risk in the system: at ten thousand
+    # communities on a recurring schedule, an over-eager setting is what turns
+    # a working tool into a blocked IP.
+    discord_validation_requests_per_minute: int = 30
+    discord_validation_max_concurrent: int = 1
+    discord_validation_timeout_seconds: int = 15
+    # Ceiling per day, so a revalidation sweep cannot run away.
+    discord_validation_daily_limit: int = 5000
+    # Optional bot token. Not required — invite lookup is a public endpoint —
+    # but a token raises the rate limit ceiling.
+    discord_bot_token: str = ""
+
+    # Revalidation cadence, in days, by current invite state. Valid invites are
+    # rechecked rarely because most stay valid; unknown ones are retried soon
+    # because the answer is probably transient.
+    revalidate_valid_after_days: int = 14
+    revalidate_expired_after_days: int = 30
+    revalidate_unknown_after_days: int = 1
+    revalidate_invalid_max_attempts: int = 3
+
     # ---------- Observability ----------
     log_level: str = "INFO"
     log_format: LogFormat = "console"
