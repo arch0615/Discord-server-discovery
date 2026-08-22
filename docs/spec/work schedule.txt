@@ -1,0 +1,1278 @@
+# Discord Workforce Discovery App
+
+## Detailed Development & Commit Schedule
+
+### Development Rule
+
+Develop the application incrementally. Each step must be completed, tested, and committed before proceeding to the next step.
+
+Each commit should represent a functional unit rather than simply installing a package.
+
+---
+
+## Phase 1 — Repository & Base Environment
+
+### Day 1 — Project Initialization
+
+Tasks:
+
+* Create Git repository
+* Create `frontend/`
+* Create `backend/`
+* Create `workers/`
+* Create `sources/`
+* Create `tests/`
+* Create `.env.example`
+* Create `.gitignore`
+* Create README
+* Define development conventions
+
+Commit:
+
+```bash
+git commit -m "chore: initialize project repository structure"
+```
+
+---
+
+## Phase 2 — Frontend
+
+### Day 2 — Next.js + React + TypeScript
+
+Tasks:
+
+* Initialize Next.js
+* Enable TypeScript
+* Configure App Router
+* Create root layout
+* Create dashboard route
+* Create login route
+* Create navigation placeholders
+* Configure frontend environment variables
+
+Commit:
+
+```bash
+git commit -m "feat(frontend): initialize Next.js React TypeScript application"
+```
+
+### Day 3 — Tailwind CSS
+
+Tasks:
+
+* Configure Tailwind CSS
+* Create global styles
+* Configure typography
+* Configure spacing
+* Create responsive containers
+* Create dashboard layout
+* Define design tokens
+
+Commit:
+
+```bash
+git commit -m "style(frontend): configure Tailwind CSS design system"
+```
+
+### Day 4 — shadcn/ui
+
+Tasks:
+
+* Install shadcn/ui
+* Add Button
+* Add Input
+* Add Select
+* Add Dialog
+* Add Dropdown
+* Add Badge
+* Add Card
+* Add Tabs
+* Add Sheet
+* Add Tooltip
+* Build reusable UI components
+
+Commit:
+
+```bash
+git commit -m "feat(frontend): integrate shadcn UI components"
+```
+
+### Day 5 — TanStack Query
+
+Tasks:
+
+* Configure QueryClient
+* Create API client
+* Add loading handling
+* Add error handling
+* Configure retries
+* Create reusable API hooks
+
+Commit:
+
+```bash
+git commit -m "feat(frontend): add TanStack Query data layer"
+```
+
+### Day 6 — TanStack Table
+
+Tasks:
+
+* Create Discord server table
+* Add pagination
+* Add sorting
+* Add searching
+* Add filtering
+* Add column visibility
+* Add row selection
+* Add server status badges
+
+Commit:
+
+```bash
+git commit -m "feat(frontend): implement server data table with TanStack Table"
+```
+
+### Day 7 — Recharts
+
+Tasks:
+
+* Add dashboard statistics
+* Servers discovered per day
+* Servers by occupation
+* Servers by source
+* Servers by country
+* Relevance score distribution
+
+Commit:
+
+```bash
+git commit -m "feat(frontend): add dashboard analytics charts"
+```
+
+---
+
+## Phase 3 — Backend
+
+### Day 8 — FastAPI
+
+Tasks:
+
+* Initialize Python environment
+* Install FastAPI
+* Create application entry point
+* Configure CORS
+* Create router architecture
+* Add health endpoint
+* Add configuration management
+* Add global exception handling
+
+Commit:
+
+```bash
+git commit -m "feat(backend): initialize FastAPI application"
+```
+
+### Day 9 — Pydantic
+
+Tasks:
+
+* Configuration schemas
+* Occupation schemas
+* Keyword schemas
+* Discord server schemas
+* Discovery job schemas
+* API request validation
+* API response structures
+
+Commit:
+
+```bash
+git commit -m "feat(backend): add Pydantic schemas and validation"
+```
+
+---
+
+## Phase 4 — Database
+
+### Day 10 — PostgreSQL
+
+Tasks:
+
+* Configure PostgreSQL
+* Create development database
+* Configure environment variables
+* Create database connection manager
+* Configure connection pooling
+* Add database health check
+
+Commit:
+
+```bash
+git commit -m "feat(database): configure PostgreSQL connection"
+```
+
+### Day 11 — SQLAlchemy
+
+Create models for:
+
+* User
+* Occupation
+* Keyword
+* SearchQuery
+* DiscoveryJob
+* SearchResult
+* DiscordServer
+* DiscordInvite
+* ServerOccupation
+* ServerSource
+* ClassificationResult
+
+Also implement:
+
+* Relationships
+* Constraints
+* Indexes
+* Repository layer
+
+Commit:
+
+```bash
+git commit -m "feat(database): implement SQLAlchemy models and repositories"
+```
+
+### Day 12 — Alembic
+
+Tasks:
+
+* Configure Alembic
+* Create initial migration
+* Add indexes
+* Add foreign keys
+* Test upgrade
+* Test downgrade
+
+Commit:
+
+```bash
+git commit -m "feat(database): add Alembic database migrations"
+```
+
+---
+
+## Phase 5 — Authentication
+
+### Day 13 — Backend Authentication
+
+Tasks:
+
+* User model integration
+* Login API
+* Password hashing
+* JWT generation
+* Access token handling
+* Role support
+* Protected API dependencies
+
+Commit:
+
+```bash
+git commit -m "feat(auth): implement backend authentication and authorization"
+```
+
+### Day 14 — Frontend Authentication
+
+Tasks:
+
+* Login page
+* Logout
+* Authentication state
+* Protected routes
+* Unauthorized redirects
+* Session handling
+
+Commit:
+
+```bash
+git commit -m "feat(auth): integrate frontend authentication flow"
+```
+
+---
+
+## Phase 6 — Occupation & Keyword Management
+
+### Day 15 — Occupations
+
+Tasks:
+
+* Occupation CRUD API
+* Occupation categories
+* Activate/deactivate occupations
+* Occupation admin interface
+
+Initial occupations:
+
+* Retail Sales Associate
+* Grocery Clerk
+* Cashier
+* Stock Clerk
+* Warehouse Worker
+* Material Handler
+* Packaging Worker
+* Production Worker
+* Nursing Assistant
+* Home Health Aide
+* Parking Attendant
+* Restaurant Server
+* Hotel Housekeeping Staff
+
+Commit:
+
+```bash
+git commit -m "feat(occupations): implement occupation management"
+```
+
+### Day 16 — Keywords
+
+Tasks:
+
+* Keyword CRUD
+* Keyword types
+* Keyword priorities
+* Occupation relationships
+* Company keywords
+* Industry keywords
+* Keyword management UI
+
+Commit:
+
+```bash
+git commit -m "feat(keywords): implement discovery keyword management"
+```
+
+---
+
+## Phase 7 — Search Query Generator
+
+### Day 17
+
+Support templates such as:
+
+```text
+"{occupation}" discord
+"{occupation}" discord server
+"{occupation}" "discord.gg"
+"{industry}" workers discord
+"{company}" employees discord
+site:reddit.com "{occupation}" discord
+```
+
+Tasks:
+
+* Query generation
+* Query deduplication
+* Priority calculation
+* Search history
+* Country/location expansion
+
+Commit:
+
+```bash
+git commit -m "feat(discovery): implement search query generator"
+```
+
+---
+
+## Phase 8 — Search Provider Architecture
+
+### Day 18 — Provider Abstraction
+
+Create:
+
+```text
+SearchProvider
+├── search()
+├── normalize_result()
+├── health_check()
+├── rate_limit()
+└── handle_error()
+```
+
+Commit:
+
+```bash
+git commit -m "feat(discovery): add search provider abstraction"
+```
+
+### Day 19 — First Search Provider
+
+Tasks:
+
+* Integrate a legitimate search API
+* Pagination
+* Quota handling
+* Result normalization
+* Error handling
+* Search-result persistence
+
+Commit:
+
+```bash
+git commit -m "feat(discovery): integrate first search provider"
+```
+
+---
+
+## Phase 9 — Public Web Extraction
+
+### Day 20 — HTTPX
+
+Tasks:
+
+* HTTP client
+* Timeouts
+* Redirect handling
+* Retry strategy
+* Domain throttling
+* Request configuration
+
+Commit:
+
+```bash
+git commit -m "feat(crawler): add HTTPX crawling client"
+```
+
+### Day 21 — BeautifulSoup
+
+Tasks:
+
+* Parse HTML
+* Extract page title
+* Extract metadata
+* Extract text
+* Extract anchors
+* Detect Discord links
+
+Commit:
+
+```bash
+git commit -m "feat(crawler): implement HTML parsing with BeautifulSoup"
+```
+
+### Day 22 — Playwright
+
+Use only for public pages requiring JavaScript rendering.
+
+Tasks:
+
+* Browser worker
+* Dynamic page rendering
+* Timeouts
+* Resource control
+* Content extraction
+* Browser cleanup
+
+Commit:
+
+```bash
+git commit -m "feat(crawler): add Playwright dynamic page extraction"
+```
+
+---
+
+## Phase 10 — Discord Invite Processing
+
+### Day 23 — Invite Extraction
+
+Support:
+
+```text
+discord.gg/example
+discord.com/invite/example
+https://discord.gg/example
+https://discord.com/invite/example
+```
+
+Tasks:
+
+* Regex extraction
+* URL normalization
+* Invite-code extraction
+* Duplicate URL prevention
+
+Commit:
+
+```bash
+git commit -m "feat(discord): implement Discord invite extraction"
+```
+
+### Day 24 — Public Invite Validation
+
+Detect:
+
+* Valid
+* Invalid
+* Expired
+* Unknown
+* Temporarily unavailable
+
+Capture publicly available metadata where possible.
+
+Commit:
+
+```bash
+git commit -m "feat(discord): implement public invite validation"
+```
+
+---
+
+## Phase 11 — Deduplication
+
+### Day 25
+
+Matching priority:
+
+```text
+Guild ID
+↓
+Invite Code
+↓
+Normalized Invite URL
+↓
+Server Metadata Similarity
+```
+
+Preserve multiple discovery sources for the same canonical server.
+
+Commit:
+
+```bash
+git commit -m "feat(discovery): implement Discord server deduplication"
+```
+
+---
+
+## Phase 12 — Keyword Relevance Classification
+
+### Day 26
+
+Score based on:
+
+* Occupation keywords
+* Industry keywords
+* Worker terminology
+* Company keywords
+* Geographic keywords
+* Search query
+* Source context
+
+Score ranges:
+
+```text
+0–39    Probably Irrelevant
+40–59   Weak
+60–74   Possible
+75–89   Strong
+90–100  Excellent
+```
+
+Commit:
+
+```bash
+git commit -m "feat(classification): add keyword relevance scoring"
+```
+
+---
+
+## Phase 13 — AI Classification
+
+### Day 27 — AI Provider Architecture
+
+Keep AI implementation abstract:
+
+```text
+AIClassifier
+├── AnthropicClassifier
+└── OpenAIClassifier
+```
+
+Commit:
+
+```bash
+git commit -m "feat(ai): add AI classification provider abstraction"
+```
+
+### Day 28 — Server Classification
+
+AI input:
+
+* Server name
+* Description
+* Source title
+* Source snippet
+* Discovery query
+* Surrounding public text
+
+Structured output:
+
+```json
+{
+  "relevant": true,
+  "relevance_score": 91,
+  "occupations": ["Warehouse Worker"],
+  "industry": "Logistics",
+  "country": "United States",
+  "language": "English",
+  "confidence": 0.93
+}
+```
+
+Commit:
+
+```bash
+git commit -m "feat(ai): implement Discord server relevance classification"
+```
+
+---
+
+## Phase 14 — Language & Geographic Classification
+
+### Day 29 — Language Detection
+
+Tasks:
+
+* Detect primary language
+* Calculate confidence
+* Support unknown state
+* Avoid assuming English means United States
+
+Commit:
+
+```bash
+git commit -m "feat(classification): implement server language detection"
+```
+
+### Day 30 — Geographic Inference
+
+Use:
+
+* Server text
+* Search-query context
+* Country names
+* Cities
+* States
+* Employer references
+* Source context
+* AI classification
+
+Commit:
+
+```bash
+git commit -m "feat(classification): implement geographic inference"
+```
+
+---
+
+## Phase 15 — Redis
+
+### Day 31
+
+Tasks:
+
+* Configure Redis
+* Connection manager
+* Queue backend
+* Basic caching
+* Health check
+
+Commit:
+
+```bash
+git commit -m "feat(infrastructure): integrate Redis"
+```
+
+---
+
+## Phase 16 — Celery
+
+### Day 32 — Celery Core
+
+Tasks:
+
+* Configure Celery
+* Redis broker
+* Result backend
+* Retry configuration
+* Worker configuration
+
+Commit:
+
+```bash
+git commit -m "feat(workers): configure Celery background processing"
+```
+
+### Day 33 — Discovery Workers
+
+Implement:
+
+```text
+SearchWorker
+CrawlerWorker
+InviteExtractorWorker
+InviteValidatorWorker
+ClassifierWorker
+DeduplicationWorker
+```
+
+Commit:
+
+```bash
+git commit -m "feat(workers): implement discovery processing pipeline"
+```
+
+### Day 34 — Celery Beat
+
+Scheduled tasks:
+
+* New discovery
+* Invite revalidation
+* Failed-job retry
+* Maintenance
+
+Commit:
+
+```bash
+git commit -m "feat(workers): add scheduled discovery with Celery Beat"
+```
+
+---
+
+## Phase 17 — Complete Discovery Pipeline
+
+### Day 35
+
+Connect:
+
+```text
+Occupation
+    ↓
+Keywords
+    ↓
+Query Generator
+    ↓
+Search Provider
+    ↓
+Search Results
+    ↓
+Public Page Crawler
+    ↓
+Discord Invite Extractor
+    ↓
+Invite Validator
+    ↓
+Deduplication
+    ↓
+Keyword Relevance
+    ↓
+AI Classification
+    ↓
+Database
+```
+
+Commit:
+
+```bash
+git commit -m "feat(discovery): integrate end-to-end discovery pipeline"
+```
+
+---
+
+## Phase 18 — Server Dashboard
+
+### Day 36 — Server List
+
+Features:
+
+* Search
+* Pagination
+* Filtering
+* Sorting
+* Status
+* Relevance
+* Occupation
+* Country
+* Language
+* Source
+
+Commit:
+
+```bash
+git commit -m "feat(dashboard): implement Discord server management page"
+```
+
+### Day 37 — Server Details
+
+Display:
+
+* Server name
+* Description
+* Invite
+* Occupations
+* Member count when publicly available
+* Language
+* Country
+* Sources
+* AI classification
+* Validation history
+
+Commit:
+
+```bash
+git commit -m "feat(dashboard): add Discord server detail view"
+```
+
+---
+
+## Phase 19 — Discovery Dashboard
+
+### Day 38 — Discovery Controls
+
+Administrator can select:
+
+* Occupation
+* Country
+* Language
+* Sources
+* Maximum queries
+* Minimum relevance score
+
+Commit:
+
+```bash
+git commit -m "feat(dashboard): add discovery job controls"
+```
+
+### Day 39 — Job Monitoring
+
+Display:
+
+* Queries processed
+* Search results
+* Pages scanned
+* Invites discovered
+* Unique servers
+* Relevant servers
+* Duplicates
+* Errors
+
+Commit:
+
+```bash
+git commit -m "feat(dashboard): add discovery job monitoring"
+```
+
+---
+
+## Phase 20 — Export
+
+### Day 40
+
+Implement:
+
+* CSV export
+* JSON export
+* Export selected servers
+* Export filtered servers
+
+Commit:
+
+```bash
+git commit -m "feat(export): implement CSV and JSON server exports"
+```
+
+---
+
+## Phase 21 — Reddit Source
+
+### Day 41
+
+Implement a public Reddit discovery adapter using supported/public access methods.
+
+Commit:
+
+```bash
+git commit -m "feat(sources): add Reddit discovery adapter"
+```
+
+---
+
+## Phase 22 — Discord Directory Sources
+
+### Days 42–43
+
+Implement each supported public directory as an independent adapter.
+
+Commit each integration separately:
+
+```bash
+git commit -m "feat(sources): add first Discord directory adapter"
+```
+
+```bash
+git commit -m "feat(sources): add second Discord directory adapter"
+```
+
+---
+
+## Phase 23 — Logging
+
+### Day 44
+
+Implement structured logs for:
+
+* Search jobs
+* Crawlers
+* Workers
+* Invite validation
+* AI classification
+* API errors
+* Database errors
+
+Commit:
+
+```bash
+git commit -m "feat(observability): add structured application logging"
+```
+
+---
+
+## Phase 24 — Sentry
+
+### Day 45
+
+Monitor:
+
+* Backend exceptions
+* Frontend exceptions
+* Worker failures
+
+Commit:
+
+```bash
+git commit -m "feat(observability): integrate Sentry error monitoring"
+```
+
+---
+
+## Phase 25 — Testing
+
+### Day 46 — Backend Tests
+
+Test:
+
+* APIs
+* Database models
+* Query generation
+* Invite extraction
+* Normalization
+* Deduplication
+* Classification
+* Scoring
+
+Commit:
+
+```bash
+git commit -m "test(backend): add API and discovery unit tests"
+```
+
+### Day 47 — Frontend Tests
+
+Test:
+
+* Components
+* Filters
+* Tables
+* Forms
+* API states
+
+Commit:
+
+```bash
+git commit -m "test(frontend): add dashboard component tests"
+```
+
+### Day 48 — E2E Tests
+
+Test complete workflow:
+
+```text
+Login
+↓
+Start Discovery
+↓
+Discover Servers
+↓
+Filter Results
+↓
+Open Server
+↓
+Export Results
+```
+
+Commit:
+
+```bash
+git commit -m "test(e2e): add end-to-end application tests"
+```
+
+---
+
+## Phase 26 — Docker
+
+### Day 49
+
+Containerize:
+
+* Next.js
+* FastAPI
+* Celery Worker
+* Celery Beat
+* PostgreSQL
+* Redis
+
+Commit:
+
+```bash
+git commit -m "build(docker): containerize application services"
+```
+
+---
+
+## Phase 27 — Nginx
+
+### Day 50
+
+Architecture:
+
+```text
+Internet
+   ↓
+Nginx
+   ├── /      → Next.js
+   └── /api/  → FastAPI
+```
+
+Commit:
+
+```bash
+git commit -m "build(nginx): configure production reverse proxy"
+```
+
+---
+
+## Phase 28 — CI/CD
+
+### Day 51
+
+Configure GitHub Actions for:
+
+* Frontend lint
+* TypeScript validation
+* Python lint
+* Backend tests
+* Frontend tests
+* Production build
+* Docker build validation
+
+Commit:
+
+```bash
+git commit -m "ci: add GitHub Actions validation pipeline"
+```
+
+---
+
+## Phase 29 — Production Deployment
+
+### Day 52
+
+Configure:
+
+* Ubuntu VPS
+* Docker
+* Environment variables
+* PostgreSQL
+* Redis
+* Nginx
+* SSL
+* Firewall
+* Database backups
+
+Commit:
+
+```bash
+git commit -m "ops: add production deployment configuration"
+```
+
+---
+
+## Phase 30 — Production Hardening
+
+### Days 53–55
+
+Review and optimize:
+
+* Rate limiting
+* Worker retries
+* Failed jobs
+* Database indexes
+* API security
+* Search API quotas
+* AI costs
+* Pagination
+* Crawler restrictions
+* Duplicate detection
+* Queue performance
+
+Separate commits:
+
+```bash
+git commit -m "perf: optimize database queries and indexes"
+
+git commit -m "fix: improve worker retry and failure handling"
+
+git commit -m "security: harden API and application configuration"
+
+git commit -m "perf: optimize discovery pipeline throughput"
+```
+
+---
+
+# Recommended Final Commit History
+
+```text
+01 chore: initialize project repository structure
+02 feat(frontend): initialize Next.js React TypeScript application
+03 style(frontend): configure Tailwind CSS design system
+04 feat(frontend): integrate shadcn UI components
+05 feat(frontend): add TanStack Query data layer
+06 feat(frontend): implement server data table
+07 feat(frontend): add dashboard analytics charts
+
+08 feat(backend): initialize FastAPI application
+09 feat(backend): add Pydantic schemas and validation
+
+10 feat(database): configure PostgreSQL connection
+11 feat(database): implement SQLAlchemy models
+12 feat(database): add Alembic migrations
+
+13 feat(auth): implement backend authentication
+14 feat(auth): integrate frontend authentication
+
+15 feat(occupations): implement occupation management
+16 feat(keywords): implement keyword management
+17 feat(discovery): implement search query generator
+
+18 feat(discovery): add search provider abstraction
+19 feat(discovery): integrate first search provider
+
+20 feat(crawler): add HTTPX crawling client
+21 feat(crawler): implement BeautifulSoup parsing
+22 feat(crawler): add Playwright extraction
+
+23 feat(discord): implement invite extraction
+24 feat(discord): implement invite validation
+25 feat(discovery): implement server deduplication
+
+26 feat(classification): add keyword relevance scoring
+27 feat(ai): add AI provider abstraction
+28 feat(ai): implement server classification
+29 feat(classification): implement language detection
+30 feat(classification): implement geographic inference
+
+31 feat(infrastructure): integrate Redis
+32 feat(workers): configure Celery
+33 feat(workers): implement discovery workers
+34 feat(workers): add Celery Beat scheduling
+
+35 feat(discovery): integrate end-to-end discovery pipeline
+
+36 feat(dashboard): implement server management
+37 feat(dashboard): add server detail view
+38 feat(dashboard): add discovery controls
+39 feat(dashboard): add job monitoring
+
+40 feat(export): implement CSV and JSON export
+
+41 feat(sources): add Reddit adapter
+42 feat(sources): add first Discord directory adapter
+43 feat(sources): add second Discord directory adapter
+
+44 feat(observability): add structured logging
+45 feat(observability): integrate Sentry
+
+46 test(backend): add backend tests
+47 test(frontend): add frontend tests
+48 test(e2e): add Playwright E2E tests
+
+49 build(docker): containerize application
+50 build(nginx): configure reverse proxy
+51 ci: add GitHub Actions pipeline
+52 ops: add production deployment configuration
+
+53 perf: optimize database performance
+54 security: harden production configuration
+55 fix: stabilize discovery worker pipeline
+```
+
+# Important Instructions for Claude
+
+For every phase:
+
+1. Complete only the requested phase.
+2. Do not prematurely implement future phases.
+3. Preserve all functionality from previous phases.
+4. Use production-quality code.
+5. Keep modules small and maintainable.
+6. Use strong typing.
+7. Add appropriate error handling.
+8. Add logging where appropriate.
+9. Never hardcode API keys or credentials.
+10. Update `.env.example` when introducing environment variables.
+11. Update README when setup requirements change.
+12. Add database migrations when schemas change.
+13. Add or update tests for new functionality.
+14. Run existing tests before committing.
+15. Run linting before committing.
+16. Verify TypeScript compilation.
+17. Verify Python code.
+18. Verify the application builds successfully.
+19. Fix regressions before moving to the next phase.
+20. Create the specified Git commit only after the phase is working.
+
+The development order should remain:
+
+```text
+Foundation
+→ Frontend
+→ Backend
+→ Database
+→ Authentication
+→ Occupations
+→ Keywords
+→ Query Generation
+→ Search
+→ Crawling
+→ Discord Extraction
+→ Validation
+→ Deduplication
+→ Classification
+→ Background Workers
+→ Full Discovery Pipeline
+→ Dashboard
+→ Additional Sources
+→ Testing
+→ Docker
+→ Deployment
+→ Hardening
+```

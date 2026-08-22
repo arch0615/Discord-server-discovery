@@ -1,0 +1,2558 @@
+# Discord Workforce Discovery App
+
+## Dark Mode Design Architecture
+
+### 1. Design Goal
+
+The application should use a professional dark-mode interface designed for long research sessions, large datasets, filtering, discovery workflows, and monitoring.
+
+The visual style should feel like a modern intelligence / research dashboard rather than a typical social-media application.
+
+Primary characteristics:
+
+* Dark-first interface
+* High information density
+* Clear visual hierarchy
+* Minimal visual noise
+* Strong contrast
+* Subtle borders
+* Controlled use of accent colors
+* Compact but readable tables
+* Clear status indicators
+* Fast scanning of large numbers of Discord servers
+* Professional rather than playful appearance
+
+The design should be optimized for desktop usage first, while still remaining responsive on tablets and smaller screens.
+
+---
+
+# 2. Overall Visual Direction
+
+The application should visually combine ideas from:
+
+* Developer dashboards
+* Cybersecurity platforms
+* Analytics systems
+* Data intelligence applications
+* Admin panels
+* Research tools
+
+The interface should avoid excessive gradients, oversized cards, glowing elements, glassmorphism everywhere, or unnecessary animation.
+
+The main visual philosophy should be:
+
+```text
+Dark
++
+Clean
++
+Data-focused
++
+Compact
++
+Professional
++
+Fast to scan
+```
+
+---
+
+# 3. Core Dark Mode Color System
+
+Use semantic design tokens rather than hardcoding colors across components.
+
+Recommended base palette:
+
+```text
+Application Background:
+#09090B
+
+Sidebar Background:
+#0C0C0F
+
+Header Background:
+#0D0D10
+
+Primary Surface:
+#111116
+
+Secondary Surface:
+#16161C
+
+Elevated Surface:
+#1B1B22
+
+Hover Surface:
+#202028
+
+Border:
+#27272F
+
+Strong Border:
+#34343E
+
+Primary Text:
+#F4F4F5
+
+Secondary Text:
+#A1A1AA
+
+Muted Text:
+#71717A
+
+Disabled Text:
+#52525B
+```
+
+---
+
+# 4. Primary Accent Color
+
+Use Discord-inspired indigo as the main product accent, but do not make the entire interface look like Discord.
+
+Recommended primary:
+
+```text
+Primary:
+#5865F2
+
+Primary Hover:
+#6875F5
+
+Primary Active:
+#4752C4
+
+Primary Soft Background:
+rgba(88, 101, 242, 0.12)
+
+Primary Border:
+rgba(88, 101, 242, 0.35)
+```
+
+Use the primary accent for:
+
+* Main CTA buttons
+* Active navigation
+* Selected rows
+* Active tabs
+* Links
+* Focus rings
+* Important charts
+* Discovery action
+* Selected filters
+
+Do not use purple on every component.
+
+---
+
+# 5. Semantic Status Colors
+
+Use semantic status colors consistently.
+
+## Success / Valid
+
+```text
+Success:
+#22C55E
+
+Success Soft:
+rgba(34, 197, 94, 0.12)
+```
+
+Use for:
+
+* Valid Discord invite
+* Successful worker
+* Completed discovery job
+* Healthy source
+* High-confidence positive status
+
+---
+
+## Warning
+
+```text
+Warning:
+#F59E0B
+
+Warning Soft:
+rgba(245, 158, 11, 0.12)
+```
+
+Use for:
+
+* Maybe relevant
+* Temporary issue
+* Unknown invite
+* Approaching quota
+* Moderate confidence
+
+---
+
+## Error
+
+```text
+Error:
+#EF4444
+
+Error Soft:
+rgba(239, 68, 68, 0.12)
+```
+
+Use for:
+
+* Invalid invite
+* Failed worker
+* API errors
+* Source unavailable
+* Failed validation
+
+---
+
+## Information
+
+```text
+Info:
+#38BDF8
+
+Info Soft:
+rgba(56, 189, 248, 0.12)
+```
+
+Use for:
+
+* Processing
+* General information
+* Running discovery jobs
+* Source metadata
+
+---
+
+# 6. Relevance Score Colors
+
+The relevance score is one of the most important visual indicators.
+
+Use:
+
+```text
+90–100
+Excellent
+Color: #22C55E
+
+75–89
+Strong
+Color: #84CC16
+
+60–74
+Possible
+Color: #EAB308
+
+40–59
+Weak
+Color: #F97316
+
+0–39
+Irrelevant
+Color: #EF4444
+```
+
+Avoid coloring entire rows.
+
+Use:
+
+* Small badge
+* Numeric score
+* Progress bar
+* Colored dot
+
+Example:
+
+```text
+● 92 Excellent
+```
+
+---
+
+# 7. Typography
+
+Recommended font stack:
+
+```text
+Inter
+ui-sans-serif
+system-ui
+sans-serif
+```
+
+Alternative:
+
+```text
+Geist
+```
+
+Recommended usage:
+
+```text
+Page Title:
+24px / 30px
+Weight 600
+
+Section Title:
+18px / 24px
+Weight 600
+
+Card Metric:
+28px–32px
+Weight 600
+
+Body:
+14px
+Weight 400
+
+Table:
+13px–14px
+
+Secondary Text:
+12px–13px
+
+Badge:
+11px–12px
+Weight 500
+```
+
+Avoid excessively large typography because this application should prioritize information density.
+
+---
+
+# 8. Application Shell
+
+Primary structure:
+
+```text
+┌─────────────────────────────────────────────────────────────┐
+│ Sidebar │ Top Header                                       │
+│         ├───────────────────────────────────────────────────┤
+│         │                                                   │
+│         │                Main Content                       │
+│         │                                                   │
+│         │                                                   │
+│         │                                                   │
+└─────────────────────────────────────────────────────────────┘
+```
+
+Desktop layout:
+
+```text
+Sidebar:
+240px
+
+Collapsed Sidebar:
+64px
+
+Header:
+56px–64px
+
+Main Content:
+Remaining width
+
+Content Padding:
+24px
+```
+
+---
+
+# 9. Sidebar Architecture
+
+The sidebar should remain persistent on desktop.
+
+Structure:
+
+```text
+Logo / Product Name
+
+MAIN
+- Dashboard
+- Servers
+- Discovery
+
+RESEARCH
+- Occupations
+- Keywords
+- Queries
+- Sources
+
+DATA
+- Exports
+- Logs
+
+SYSTEM
+- Settings
+```
+
+Example:
+
+```text
+◈ Workforce Intel
+
+MAIN
+▦ Dashboard
+◉ Servers
+⌕ Discovery
+
+RESEARCH
+◫ Occupations
+# Keywords
+⌘ Queries
+◎ Sources
+
+DATA
+⇩ Exports
+≡ Logs
+
+SYSTEM
+⚙ Settings
+```
+
+Use Lucide icons.
+
+Sidebar behavior:
+
+* Active item uses primary accent
+* Hover uses subtle elevated background
+* Active item has soft purple background
+* Avoid large colored blocks
+* Section names should use muted uppercase text
+* Sidebar can collapse
+
+---
+
+# 10. Sidebar Active State
+
+Example:
+
+```text
+Background:
+rgba(88, 101, 242, 0.12)
+
+Text:
+#F4F4F5
+
+Icon:
+#7C86F8
+
+Left Indicator:
+2px or 3px primary line
+```
+
+Example visual:
+
+```text
+▌ ◉ Servers
+```
+
+---
+
+# 11. Top Header
+
+Header structure:
+
+```text
+[Sidebar Toggle]
+
+Current Page / Breadcrumb
+
+                    [Global Search]
+                    [Running Jobs]
+                    [Notifications]
+                    [User Menu]
+```
+
+Example:
+
+```text
+Servers / All Servers
+
+                    Search...   Jobs 3   🔔   Admin
+```
+
+Header should remain simple and compact.
+
+---
+
+# 12. Global Search
+
+Add a command-style global search.
+
+Example:
+
+```text
+⌕ Search servers, occupations, queries...
+```
+
+Shortcut:
+
+```text
+Ctrl + K
+```
+
+Search should eventually support:
+
+* Server name
+* Discord invite
+* Occupation
+* Keyword
+* Company
+* Country
+* Source
+
+---
+
+# 13. Main Content Layout
+
+Standard page structure:
+
+```text
+Page Header
+
+Primary Actions
+
+Filters / Toolbar
+
+Main Content
+
+Pagination / Footer
+```
+
+Example:
+
+```text
+Servers                              [Export] [Discover Servers]
+
+10,482 Discord communities discovered
+
+[Search] [Occupation] [Country] [Language] [Status] [More Filters]
+
+Server Table
+
+Pagination
+```
+
+---
+
+# 14. Page Width
+
+For data-heavy pages:
+
+```text
+width: 100%
+```
+
+Do not constrain tables to narrow centered containers.
+
+For settings and forms:
+
+```text
+max-width: 1000px
+```
+
+For login:
+
+```text
+max-width: 420px
+```
+
+---
+
+# 15. Dashboard Architecture
+
+Dashboard layout:
+
+```text
+Header
+
+Metric Cards
+
+Discovery Activity Chart
+
+Server Distribution
+
+Recent Discoveries
+
+Worker / Source Health
+```
+
+Desktop grid:
+
+```text
+┌────────┬────────┬────────┬────────┐
+│ Metric │ Metric │ Metric │ Metric │
+└────────┴────────┴────────┴────────┘
+
+┌──────────────────────┬─────────────┐
+│ Discovery Activity   │ Occupations │
+└──────────────────────┴─────────────┘
+
+┌──────────────────────┬─────────────┐
+│ Recent Servers       │ Sources     │
+└──────────────────────┴─────────────┘
+```
+
+---
+
+# 16. Dashboard Metric Cards
+
+Metrics:
+
+* Total Servers
+* Valid Invites
+* High-Relevance Servers
+* Servers Found Today
+* Running Jobs
+* Failed Jobs
+
+Card structure:
+
+```text
+Total Servers
+
+10,482
+
++186 this week
+
+[small chart]
+```
+
+Recommended card styling:
+
+```text
+Background:
+#111116
+
+Border:
+1px solid #27272F
+
+Radius:
+10px
+
+Padding:
+16px–20px
+```
+
+Avoid heavy shadows.
+
+---
+
+# 17. Server Table Architecture
+
+This is one of the application's core UI components.
+
+Columns:
+
+```text
+Selection
+
+Server
+
+Occupation
+
+Industry
+
+Country
+
+Language
+
+Members
+
+Relevance
+
+Invite
+
+Source
+
+Discovered
+
+Actions
+```
+
+Example:
+
+```text
+☐  Warehouse Hub
+   48k members
+
+Warehouse Worker
+Logistics
+
+US
+
+English
+
+48,231
+
+92 Excellent
+
+● Valid
+
+Reddit
+
+2h ago
+
+⋯
+```
+
+---
+
+# 18. Table Row Design
+
+Recommended:
+
+```text
+Row Height:
+52px–60px
+
+Background:
+transparent
+
+Hover:
+#16161C
+
+Selected:
+rgba(88,101,242,0.08)
+
+Bottom Border:
+#202027
+```
+
+Do not use full borders around every table cell.
+
+---
+
+# 19. Sticky Table Header
+
+For large result sets:
+
+```text
+position: sticky
+top: 0
+```
+
+Table header:
+
+```text
+Background:
+#111116
+
+Text:
+#A1A1AA
+
+Font:
+12px
+
+Weight:
+500
+```
+
+---
+
+# 20. Server Identity Cell
+
+Server cell should contain:
+
+```text
+[Icon] Server Name
+       Discord invite or description snippet
+```
+
+Example:
+
+```text
+[W] Warehouse Community
+    discord.gg/example
+```
+
+Icon:
+
+```text
+32x32px
+border-radius: 8px
+```
+
+---
+
+# 21. Filter Toolbar
+
+The filter toolbar should be compact and powerful.
+
+Example:
+
+```text
+[⌕ Search servers...]
+
+[Occupation ▼]
+
+[Country ▼]
+
+[Language ▼]
+
+[Relevance ▼]
+
+[Invite Status ▼]
+
+[Source ▼]
+
+[+ More Filters]
+
+                     [Reset]
+```
+
+Use popovers rather than large filter panels for common filters.
+
+---
+
+# 22. Advanced Filter Drawer
+
+For advanced filtering, use a right-side drawer.
+
+Sections:
+
+```text
+Occupation
+
+Industry
+
+Country
+
+Language
+
+Member Count
+
+Relevance Score
+
+Invite Status
+
+Source
+
+Discovery Date
+
+Last Validation Date
+```
+
+Buttons:
+
+```text
+Reset Filters
+Apply Filters
+```
+
+---
+
+# 23. Server Detail Page
+
+Recommended structure:
+
+```text
+Server Header
+
+Overview Information
+
+Relevance / Classification
+
+Invite Information
+
+Occupations
+
+Discovery Sources
+
+Validation History
+
+Classification History
+```
+
+Desktop structure:
+
+```text
+┌──────────────────────────────────────┬─────────────────────┐
+│ Server Information                   │ Relevance           │
+│                                      │                     │
+│ Description                          │ Score               │
+│                                      │ Confidence          │
+│ Occupations                          │ Status              │
+└──────────────────────────────────────┴─────────────────────┘
+
+┌────────────────────────────────────────────────────────────┐
+│ Invite Information                                         │
+└────────────────────────────────────────────────────────────┘
+
+┌──────────────────────────────┬─────────────────────────────┐
+│ Discovery Sources            │ Classification              │
+└──────────────────────────────┴─────────────────────────────┘
+```
+
+---
+
+# 24. Server Header
+
+Example:
+
+```text
+[Server Icon]
+
+Warehouse Workers Hub
+
+Warehouse / Logistics
+
+● Valid Invite
+
+92 Excellent
+
+                    [Open Invite] [Revalidate] [⋯]
+```
+
+---
+
+# 25. Relevance Score Card
+
+Use a compact visualization.
+
+Example:
+
+```text
+Relevance
+
+92 / 100
+
+██████████████████░░
+
+Excellent Match
+
+AI Confidence
+93%
+```
+
+---
+
+# 26. AI Classification Section
+
+Display:
+
+```text
+AI Classification
+
+Relevant:
+Yes
+
+Industry:
+Logistics
+
+Occupations:
+Warehouse Worker
+Material Handler
+
+Country:
+United States
+
+Language:
+English
+
+Confidence:
+93%
+
+Reason:
+Community appears primarily focused on warehouse
+employees and logistics workers.
+```
+
+Use badges for categories.
+
+---
+
+# 27. Discovery Page Architecture
+
+This page launches discovery jobs.
+
+Layout:
+
+```text
+Discovery Configuration
+
+Target
+
+Sources
+
+Search Settings
+
+Advanced Settings
+
+Start Discovery
+```
+
+Example:
+
+```text
+New Discovery
+
+Occupation
+[Warehouse Worker ▼]
+
+Country
+[United States ▼]
+
+Language
+[English ▼]
+
+Sources
+☑ Search API
+☑ Reddit
+☑ Discord Directories
+
+Maximum Queries
+[100]
+
+Minimum Relevance
+[60]
+
+               [Start Discovery]
+```
+
+---
+
+# 28. Discovery Running State
+
+When discovery is active:
+
+```text
+Discovery #143
+
+Status:
+● Running
+
+Progress:
+███████████░░░░░ 68%
+
+Queries
+68 / 100
+
+Search Results
+1,483
+
+Pages Crawled
+728
+
+Discord Invites
+165
+
+Unique Servers
+97
+
+Relevant
+63
+
+Duplicates
+48
+
+Errors
+4
+```
+
+---
+
+# 29. Live Pipeline Visualization
+
+Display the pipeline in a compact horizontal flow:
+
+```text
+Queries
+  100
+   ↓
+Results
+ 1,483
+   ↓
+Pages
+  728
+   ↓
+Invites
+  165
+   ↓
+Unique
+   97
+   ↓
+Relevant
+   63
+```
+
+Use subtle status animations only while running.
+
+---
+
+# 30. Occupations Page
+
+Layout:
+
+```text
+Occupations
+
+[Search occupations]               [+ Add Occupation]
+
+Cards or Table
+```
+
+Recommended table:
+
+```text
+Occupation
+Category
+Keywords
+Servers Found
+Average Relevance
+Status
+Actions
+```
+
+Example:
+
+```text
+Warehouse Worker
+
+Logistics
+
+42 keywords
+
+1,284 servers
+
+82%
+
+● Active
+```
+
+---
+
+# 31. Keywords Page
+
+This should support large amounts of keyword data.
+
+Structure:
+
+```text
+Occupation Selector
+
+Keyword Search
+
+Keyword Type Filters
+
+Keyword Table
+```
+
+Columns:
+
+```text
+Keyword
+
+Occupation
+
+Type
+
+Priority
+
+Performance
+
+Last Used
+
+Status
+
+Actions
+```
+
+Keyword types:
+
+* Primary
+* Related
+* Industry
+* Company
+* Community
+* Geographic
+
+---
+
+# 32. Search Queries Page
+
+Show:
+
+```text
+Query
+
+Occupation
+
+Provider
+
+Search Count
+
+Results
+
+Servers Found
+
+Relevant Servers
+
+Performance
+
+Last Run
+```
+
+Highlight high-performance queries.
+
+Example:
+
+```text
+"warehouse worker discord"
+
+Searches: 12
+
+Results: 480
+
+Servers: 74
+
+Relevant: 51
+
+Performance: 89
+```
+
+---
+
+# 33. Sources Page
+
+Show external source health.
+
+Source card example:
+
+```text
+Reddit
+
+● Healthy
+
+Requests Today
+1,284
+
+Servers Found
+93
+
+Relevant
+62
+
+Success Rate
+97.4%
+
+Last Request
+12 sec ago
+```
+
+Status options:
+
+```text
+Healthy
+Degraded
+Rate Limited
+Unavailable
+Disabled
+```
+
+---
+
+# 34. Logs Page
+
+Logs should resemble an infrastructure dashboard.
+
+Columns:
+
+```text
+Timestamp
+
+Level
+
+Worker
+
+Job
+
+Source
+
+Message
+
+Duration
+```
+
+Log severity:
+
+```text
+INFO
+SUCCESS
+WARNING
+ERROR
+DEBUG
+```
+
+Allow filtering by:
+
+* Severity
+* Worker
+* Job
+* Source
+* Time
+
+---
+
+# 35. Export Page
+
+Structure:
+
+```text
+Exports
+
+[Create Export]
+
+Recent Exports
+```
+
+Columns:
+
+```text
+Name
+
+Format
+
+Filters
+
+Rows
+
+Created
+
+Status
+
+Action
+```
+
+Formats:
+
+```text
+CSV
+JSON
+```
+
+---
+
+# 36. Settings Page
+
+Settings sections:
+
+```text
+General
+
+Discovery
+
+Search Providers
+
+AI Providers
+
+Discord Validation
+
+Workers
+
+Rate Limits
+
+Notifications
+
+Security
+
+Appearance
+```
+
+---
+
+# 37. Dark Mode Component Tokens
+
+Create CSS variables or Tailwind tokens.
+
+Example:
+
+```css
+--background: #09090b;
+--foreground: #f4f4f5;
+
+--surface: #111116;
+--surface-secondary: #16161c;
+--surface-elevated: #1b1b22;
+
+--border: #27272f;
+--border-strong: #34343e;
+
+--muted: #71717a;
+--muted-foreground: #a1a1aa;
+
+--primary: #5865f2;
+--primary-hover: #6875f5;
+--primary-foreground: #ffffff;
+
+--success: #22c55e;
+--warning: #f59e0b;
+--danger: #ef4444;
+--info: #38bdf8;
+```
+
+---
+
+# 38. Card Component
+
+Standard card:
+
+```text
+Background:
+var(--surface)
+
+Border:
+1px solid var(--border)
+
+Border Radius:
+10px
+
+Padding:
+16px–20px
+```
+
+Hoverable card:
+
+```text
+Hover Background:
+var(--surface-secondary)
+
+Hover Border:
+var(--border-strong)
+```
+
+---
+
+# 39. Button System
+
+## Primary
+
+```text
+Background:
+#5865F2
+
+Text:
+White
+
+Hover:
+#6875F5
+```
+
+Use for:
+
+* Start Discovery
+* Save
+* Create
+* Main confirmation
+
+---
+
+## Secondary
+
+```text
+Background:
+#1B1B22
+
+Border:
+#34343E
+
+Text:
+#F4F4F5
+```
+
+Use for:
+
+* Export
+* Revalidate
+* Secondary actions
+
+---
+
+## Ghost
+
+```text
+Background:
+Transparent
+
+Hover:
+#1B1B22
+```
+
+Use for:
+
+* Table actions
+* Navigation
+* Utility controls
+
+---
+
+## Danger
+
+```text
+Background:
+rgba(239,68,68,0.12)
+
+Text:
+#F87171
+```
+
+---
+
+# 40. Input System
+
+Input:
+
+```text
+Height:
+38px–40px
+
+Background:
+#111116
+
+Border:
+#2A2A32
+
+Text:
+#F4F4F5
+
+Placeholder:
+#71717A
+
+Focus:
+#5865F2
+```
+
+Focus ring:
+
+```text
+0 0 0 3px rgba(88,101,242,0.15)
+```
+
+---
+
+# 41. Select / Dropdown
+
+Dropdown surface:
+
+```text
+Background:
+#16161C
+
+Border:
+#2A2A32
+
+Shadow:
+subtle dark shadow
+```
+
+Selected item:
+
+```text
+Background:
+rgba(88,101,242,0.12)
+
+Text:
+#F4F4F5
+```
+
+---
+
+# 42. Badge System
+
+Badges should be compact.
+
+Recommended:
+
+```text
+Height:
+22px–24px
+
+Padding:
+6px–8px
+
+Font:
+11px–12px
+
+Radius:
+6px
+```
+
+Examples:
+
+```text
+● Valid
+
+● Expired
+
+Warehouse
+
+English
+
+US
+
+92 Excellent
+```
+
+---
+
+# 43. Modal Architecture
+
+Modal:
+
+```text
+Background:
+#16161C
+
+Border:
+#2A2A32
+
+Radius:
+12px
+
+Max width:
+560px–720px
+```
+
+Overlay:
+
+```text
+rgba(0,0,0,0.65)
+```
+
+---
+
+# 44. Drawer Architecture
+
+Use right-side drawers for:
+
+* Advanced filters
+* Quick server preview
+* Job details
+* Logs
+* Settings shortcuts
+
+Recommended width:
+
+```text
+420px–520px
+```
+
+---
+
+# 45. Toast Notifications
+
+Position:
+
+```text
+Bottom-right
+```
+
+Types:
+
+```text
+Success
+Info
+Warning
+Error
+```
+
+Example:
+
+```text
+✓ Discovery started
+
+100 queries have been queued.
+```
+
+---
+
+# 46. Empty States
+
+Avoid large illustrations.
+
+Example:
+
+```text
+No servers found
+
+Try changing your filters or start a new discovery job.
+
+[Start Discovery]
+```
+
+---
+
+# 47. Loading States
+
+Prefer skeletons for initial page loading.
+
+Use small spinners for:
+
+* Buttons
+* Table refresh
+* Revalidation
+* Background actions
+
+Avoid blocking the full UI unnecessarily.
+
+---
+
+# 48. Progressive Loading
+
+For long operations:
+
+```text
+Loading search results...
+Validating invites...
+Classifying servers...
+```
+
+Display live results while discovery continues.
+
+Do not force the user to wait for the complete discovery job before seeing results.
+
+---
+
+# 49. Responsive Architecture
+
+Desktop:
+
+```text
+>= 1280px
+
+Full sidebar
+Full table
+Multi-column dashboard
+```
+
+Tablet:
+
+```text
+768px–1279px
+
+Collapsible sidebar
+Reduced table columns
+2-column cards
+```
+
+Mobile:
+
+```text
+< 768px
+
+Drawer navigation
+Cards instead of very wide tables where necessary
+Single-column forms
+```
+
+Desktop remains the primary target.
+
+---
+
+# 50. Table Column Priority
+
+For smaller screens, hide low-priority columns first.
+
+Priority:
+
+```text
+1. Server
+2. Relevance
+3. Invite Status
+4. Occupation
+5. Country
+6. Members
+7. Language
+8. Source
+9. Discovery Date
+```
+
+---
+
+# 51. Accessibility
+
+Dark mode must remain accessible.
+
+Requirements:
+
+* WCAG-friendly contrast
+* Visible keyboard focus
+* Keyboard navigation
+* Proper labels
+* Semantic HTML
+* ARIA only when required
+* Do not rely only on color
+* Status icons should also contain text
+* Minimum interactive target around 36px
+
+Example:
+
+Do not show only:
+
+```text
+●
+```
+
+Show:
+
+```text
+● Valid
+```
+
+---
+
+# 52. Icon System
+
+Use:
+
+```text
+Lucide React
+```
+
+Recommended icons:
+
+```text
+Dashboard → LayoutDashboard
+
+Servers → Server
+
+Discovery → Search
+
+Occupations → Users
+
+Keywords → Tags
+
+Queries → SearchCode
+
+Sources → Globe
+
+Exports → Download
+
+Logs → ScrollText
+
+Settings → Settings
+
+Valid → CircleCheck
+
+Invalid → CircleX
+
+Running → LoaderCircle
+
+Warning → TriangleAlert
+```
+
+Keep icon size generally:
+
+```text
+16px–18px
+```
+
+---
+
+# 53. Charts
+
+Charts should use dark-friendly gridlines.
+
+Chart background:
+
+```text
+Transparent
+```
+
+Grid:
+
+```text
+#27272F
+```
+
+Axis text:
+
+```text
+#71717A
+```
+
+Tooltip:
+
+```text
+Background:
+#1B1B22
+
+Border:
+#34343E
+
+Text:
+#F4F4F5
+```
+
+Avoid showing too many different chart colors simultaneously.
+
+---
+
+# 54. Dashboard Information Hierarchy
+
+Primary information:
+
+```text
+Total servers
+Relevant servers
+Valid invites
+Current discovery status
+```
+
+Secondary information:
+
+```text
+Occupation distribution
+Country distribution
+Source performance
+```
+
+Tertiary information:
+
+```text
+Logs
+Worker details
+API usage
+Historical data
+```
+
+---
+
+# 55. Navigation Architecture
+
+Recommended route structure:
+
+```text
+/dashboard
+
+/servers
+/servers/[id]
+
+/discovery
+/discovery/[jobId]
+
+/occupations
+
+/keywords
+
+/queries
+
+/sources
+
+/exports
+
+/logs
+
+/settings
+/settings/general
+/settings/discovery
+/settings/search
+/settings/ai
+/settings/workers
+/settings/security
+```
+
+---
+
+# 56. Frontend Component Architecture
+
+Recommended structure:
+
+```text
+components/
+│
+├── layout/
+│   ├── app-shell.tsx
+│   ├── sidebar.tsx
+│   ├── topbar.tsx
+│   ├── page-header.tsx
+│   └── mobile-nav.tsx
+│
+├── ui/
+│   └── shadcn components
+│
+├── dashboard/
+│   ├── metric-card.tsx
+│   ├── discovery-chart.tsx
+│   ├── source-health.tsx
+│   └── recent-servers.tsx
+│
+├── servers/
+│   ├── server-table.tsx
+│   ├── server-row.tsx
+│   ├── server-card.tsx
+│   ├── server-filters.tsx
+│   ├── relevance-badge.tsx
+│   ├── invite-status.tsx
+│   └── server-detail.tsx
+│
+├── discovery/
+│   ├── discovery-form.tsx
+│   ├── discovery-progress.tsx
+│   ├── pipeline-status.tsx
+│   └── discovery-metrics.tsx
+│
+├── occupations/
+│
+├── keywords/
+│
+├── queries/
+│
+├── sources/
+│
+└── common/
+```
+
+---
+
+# 57. Design Token Architecture
+
+Recommended token levels:
+
+```text
+Primitive Colors
+        ↓
+Semantic Tokens
+        ↓
+Component Tokens
+        ↓
+Components
+```
+
+Example:
+
+```text
+#5865F2
+
+↓
+
+primary
+
+↓
+
+button-primary-background
+
+↓
+
+<Button variant="primary">
+```
+
+Do not directly use raw hex values throughout components.
+
+---
+
+# 58. CSS Architecture
+
+Use Tailwind CSS with CSS variables.
+
+Example:
+
+```css
+:root {
+  --background: 240 10% 4%;
+  --foreground: 240 5% 96%;
+
+  --card: 240 10% 8%;
+  --card-foreground: 240 5% 96%;
+
+  --border: 240 6% 17%;
+
+  --primary: 235 86% 65%;
+  --primary-foreground: 0 0% 100%;
+
+  --muted: 240 6% 16%;
+  --muted-foreground: 240 5% 65%;
+}
+```
+
+Use semantic Tailwind classes such as:
+
+```text
+bg-background
+
+bg-card
+
+text-foreground
+
+text-muted-foreground
+
+border-border
+
+bg-primary
+
+text-primary
+```
+
+---
+
+# 59. shadcn/ui Architecture
+
+Use shadcn/ui as the low-level component layer.
+
+Recommended components:
+
+```text
+Button
+
+Input
+
+Select
+
+Checkbox
+
+Switch
+
+Badge
+
+Card
+
+Tabs
+
+Table
+
+Dropdown Menu
+
+Popover
+
+Command
+
+Dialog
+
+Sheet
+
+Tooltip
+
+Skeleton
+
+Toast / Sonner
+
+Pagination
+
+Separator
+
+Scroll Area
+```
+
+Create application-specific components on top of shadcn rather than modifying every base component directly.
+
+---
+
+# 60. Status Component Architecture
+
+Create reusable components:
+
+```text
+<InviteStatus />
+
+<JobStatus />
+
+<SourceStatus />
+
+<RelevanceBadge />
+
+<ConfidenceBadge />
+```
+
+Example:
+
+```tsx
+<InviteStatus status="valid" />
+```
+
+Output:
+
+```text
+● Valid
+```
+
+This prevents inconsistent status styling.
+
+---
+
+# 61. Data Density Modes
+
+Future option:
+
+```text
+Comfortable
+
+Compact
+```
+
+Compact mode should reduce:
+
+* Table row height
+* Card padding
+* Toolbar spacing
+
+This is useful for researchers handling thousands of results.
+
+---
+
+# 62. Keyboard Shortcuts
+
+Recommended shortcuts:
+
+```text
+Ctrl + K
+Global search
+
+D
+Dashboard
+
+S
+Servers
+
+F
+Focus filters
+
+N
+New discovery
+
+R
+Refresh current page
+
+Esc
+Close modal/drawer
+```
+
+Do not trigger shortcuts while typing in inputs.
+
+---
+
+# 63. User Feedback Architecture
+
+Every important action should immediately provide feedback.
+
+Example:
+
+```text
+Revalidating invite...
+
+↓
+
+Invite validated successfully.
+
+↓
+
+● Valid
+Last checked 2 seconds ago
+```
+
+---
+
+# 64. Error State Architecture
+
+Errors should explain:
+
+```text
+What happened
+
+What component failed
+
+Whether the user can retry
+
+Whether other functionality remains operational
+```
+
+Example:
+
+```text
+Reddit search unavailable
+
+The Reddit source returned an error.
+Other discovery sources are still running.
+
+[Retry Reddit]
+```
+
+---
+
+# 65. Discovery Source Visual Identity
+
+Do not overuse official branding.
+
+Use simple icons or initials:
+
+```text
+G Search
+
+R Reddit
+
+D Discord Directory
+
+W Website
+
+F Forum
+```
+
+Source should remain secondary to server relevance.
+
+---
+
+# 66. Login Page
+
+Dark minimalist layout:
+
+```text
+               Workforce Intel
+
+          Discord Workforce
+          Discovery Platform
+
+          Email
+          [____________]
+
+          Password
+          [____________]
+
+          [ Sign In ]
+```
+
+Optional left-side desktop panel:
+
+```text
+Discover
+Validate
+Classify
+Analyze
+```
+
+Do not add unnecessary marketing content.
+
+---
+
+# 67. Main Dashboard Example
+
+```text
+┌────────────────────────────────────────────────────────────────────────┐
+│ Workforce Intel     Search...                     Jobs 2   🔔   Admin │
+├───────────────┬────────────────────────────────────────────────────────┤
+│               │ Dashboard                                              │
+│ Dashboard     │ Overview of your Discord workforce intelligence        │
+│ Servers       │                                                        │
+│ Discovery     │ ┌──────────┐ ┌──────────┐ ┌──────────┐ ┌──────────┐  │
+│               │ │ 10,482   │ │ 8,392    │ │ 3,245    │ │ 186      │  │
+│ Occupations   │ │ Servers  │ │ Valid    │ │ Relevant │ │ Today    │  │
+│ Keywords      │ └──────────┘ └──────────┘ └──────────┘ └──────────┘  │
+│ Queries       │                                                        │
+│ Sources       │ ┌──────────────────────────────┐ ┌─────────────────┐  │
+│               │ │ Discovery Activity           │ │ Occupations     │  │
+│ Exports       │ │                              │ │                 │  │
+│ Logs          │ │          Chart               │ │     Chart       │  │
+│               │ │                              │ │                 │  │
+│ Settings      │ └──────────────────────────────┘ └─────────────────┘  │
+└───────────────┴────────────────────────────────────────────────────────┘
+```
+
+---
+
+# 68. Servers Page Example
+
+```text
+Servers                                           [Export] [Discover]
+
+10,482 Discord communities
+
+[Search servers................] [Occupation ▼] [Country ▼]
+[Relevance ▼] [Status ▼] [Source ▼] [+ Filters]
+
+┌───────────────────────────────────────────────────────────────────────┐
+│ Server          Occupation    Country Members Score Invite   Source │
+├───────────────────────────────────────────────────────────────────────┤
+│ Warehouse Hub   Warehouse     US      48K     92    ● Valid  Reddit │
+│ Retail Crew     Retail        US      21K     86    ● Valid  Search │
+│ CNA Community   Healthcare    US      13K     81    ● Valid  Reddit │
+│ Hotel Workers   Hospitality   UK       7K     77    ● Valid  Forum  │
+└───────────────────────────────────────────────────────────────────────┘
+
+1–50 of 10,482                              < 1 2 3 ... 210 >
+```
+
+---
+
+# 69. Discovery Page Example
+
+```text
+New Discovery
+
+Configure a workforce community search.
+
+TARGET
+
+Occupation
+[ Warehouse Worker                      ▼ ]
+
+Country
+[ United States                         ▼ ]
+
+Language
+[ English                               ▼ ]
+
+
+SOURCES
+
+[x] Search API
+[x] Reddit
+[x] Discord Directories
+[ ] Forums
+
+
+SEARCH SETTINGS
+
+Maximum Queries
+[ 100 ]
+
+Minimum Relevance
+[ 60 ]
+
+
+                        [ Start Discovery ]
+```
+
+---
+
+# 70. Design Rules for Claude
+
+When implementing the interface:
+
+1. Dark mode is the default and primary theme.
+
+2. Do not create a bright/light dashboard first and convert it later.
+
+3. Use semantic CSS variables.
+
+4. Do not hardcode colors throughout JSX.
+
+5. Use the shared design tokens.
+
+6. Use shadcn/ui as the component foundation.
+
+7. Use Lucide React for icons.
+
+8. Keep tables compact and readable.
+
+9. Prioritize desktop data workflows.
+
+10. Use responsive behavior for smaller screens.
+
+11. Maintain consistent spacing.
+
+12. Avoid unnecessary gradients.
+
+13. Avoid excessive shadows.
+
+14. Avoid excessive glowing effects.
+
+15. Avoid glassmorphism as the main style.
+
+16. Avoid huge cards.
+
+17. Avoid huge page titles.
+
+18. Keep the sidebar compact.
+
+19. Use accent purple selectively.
+
+20. Use semantic colors consistently.
+
+21. Do not use color alone to communicate status.
+
+22. Create reusable status components.
+
+23. Use skeleton loading.
+
+24. Support empty states.
+
+25. Support error states.
+
+26. Support loading states.
+
+27. Support keyboard navigation.
+
+28. Maintain accessible contrast.
+
+29. Keep filters easily reachable.
+
+30. Do not hide critical server information behind excessive clicks.
+
+---
+
+# 71. Final Design Identity
+
+The final product should visually feel like:
+
+```text
+Discord Community Intelligence Platform
++
+Professional Research Dashboard
++
+Dark Developer Tool
++
+Large Dataset Management Interface
+```
+
+The interface should communicate:
+
+```text
+"This application searches, validates, classifies,
+and organizes large amounts of community intelligence."
+```
+
+not:
+
+```text
+"This is another Discord client."
+```
+
+The Discord-inspired purple should establish a visual connection with the subject matter while the overall design remains neutral, professional, and data-oriented.
+
+---
+
+# 72. Final Recommended Design Stack
+
+```text
+Next.js
++
+React
++
+TypeScript
++
+Tailwind CSS
++
+shadcn/ui
++
+Lucide React
++
+TanStack Table
++
+TanStack Query
++
+Recharts
++
+CSS Variables / Design Tokens
+```
+
+Final UI structure:
+
+```text
+Dark App Shell
+        ↓
+Sidebar + Header
+        ↓
+Dashboard / Research Pages
+        ↓
+Reusable Data Components
+        ↓
+shadcn/ui Foundation
+        ↓
+Tailwind CSS
+        ↓
+Semantic Dark Design Tokens
+```
+
+This design architecture should be established during the frontend foundation phase and reused consistently across all future pages and features.

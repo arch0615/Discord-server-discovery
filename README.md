@@ -1,0 +1,158 @@
+# Discord Workforce Discovery Platform
+
+A discovery and research platform that finds, validates, classifies, and organizes
+**publicly advertised** Discord communities related to specific frontline occupations
+(retail, warehouse/logistics, manufacturing, healthcare support, hospitality).
+
+Instead of manually searching Google, Reddit, forums, and Discord directories, an
+administrator defines a target — occupation, country, language — and the system
+generates search queries, searches public sources, extracts Discord invites,
+validates them, removes duplicates, classifies the communities, ranks them by
+relevance, and presents them in a single dashboard.
+
+> **Scope boundary.** This system operates *only* on publicly accessible community
+> information. It does not access private servers, private channels, member data, or
+> messages, and it does not circumvent authentication, permissions, or anti-abuse
+> mechanisms. See [Operating principles](#operating-principles).
+
+---
+
+## Status
+
+Under active development, built phase by phase against the specification documents in
+this repository. See [`work schedule.txt`](docs/spec/work%20schedule.txt) for the phase plan and
+[`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) for development rules.
+
+| Phase | Area | State |
+|-------|------|-------|
+| 1 | Repository & base environment | In progress |
+| 2–30 | Frontend → backend → discovery → deployment | Planned |
+
+---
+
+## Architecture
+
+```
+                            ┌──────────────┐
+                            │    Nginx     │
+                            └──────┬───────┘
+                     /             │            /api/
+            ┌──────────────┐       │       ┌──────────────┐
+            │   Next.js    │◀──────┴──────▶│   FastAPI    │
+            │   frontend   │                │   backend    │
+            └──────────────┘                └──────┬───────┘
+                                                   │
+                                  ┌────────────────┼────────────────┐
+                                  ▼                                 ▼
+                          ┌──────────────┐                  ┌──────────────┐
+                          │  PostgreSQL  │                  │    Redis     │
+                          └──────────────┘                  └──────┬───────┘
+                                                                    │
+                                                          ┌─────────▼─────────┐
+                                                          │  Celery workers   │
+                                                          │  + Celery Beat    │
+                                                          └─────────┬─────────┘
+                                                                    │
+   ┌────────────────────────────────────────────────────────────────┘
+   ▼
+Discovery pipeline
+   query generator → search providers → page crawler → invite extractor
+   → invite validator → deduplication → keyword scoring → AI classification
+   → language/country inference → PostgreSQL → dashboard
+```
+
+### Repository layout
+
+| Path | Contents |
+|------|----------|
+| `frontend/` | Next.js + React + TypeScript + Tailwind + shadcn/ui dashboard |
+| `backend/` | FastAPI application: `api/`, `core/`, `models/`, `schemas/`, `services/`, `repositories/` |
+| `workers/` | Celery workers: `discovery/`, `crawler/`, `discord/`, `classification/`, `maintenance/` |
+| `sources/` | Pluggable discovery source adapters (search engines, Reddit, directories, websites) |
+| `classification/` | Keyword scoring, AI classification, language and country detection |
+| `migrations/` | Alembic database migrations |
+| `tests/` | Pytest suites for backend, sources, classification, and end-to-end flows |
+| `nginx/`, `docker/` | Deployment configuration |
+| `docs/` | Development conventions and architecture decisions |
+| `scripts/` | Local development helper scripts |
+
+The four Python packages (`backend`, `workers`, `sources`, `classification`) live at the
+repository root and share a single virtual environment and `pyproject.toml`, so a worker
+can import `backend.core.config` without duplicating configuration.
+
+---
+
+## Requirements
+
+| Tool | Version | Notes |
+|------|---------|-------|
+| Python | 3.12+ | Managed with [`uv`](https://docs.astral.sh/uv/) |
+| Node.js | 20+ | 24.x used in development |
+| PostgreSQL | 16+ | Primary datastore |
+| Redis | 7+ | Celery broker and cache (introduced in Phase 15) |
+| Docker | 24+ | Optional for local dev; required for the production deployment (Phase 26) |
+
+---
+
+## Getting started
+
+```bash
+# 1. Clone and enter the repository
+git clone <repository-url> discord-workforce-discovery
+cd discord-workforce-discovery
+
+# 2. Create your environment file
+cp .env.example .env
+#    Then edit .env — at minimum set POSTGRES_PASSWORD, DATABASE_URL and JWT_SECRET_KEY.
+#    Generate a secret with: openssl rand -hex 32
+
+# 3. Python toolchain
+uv sync                      # creates .venv and installs backend dependencies
+
+# 4. Frontend toolchain
+cd frontend && npm install && cd ..
+```
+
+Per-service run instructions are added to this README as each phase lands.
+
+---
+
+## Operating principles
+
+These are product requirements, not aspirations. They constrain what the code is
+allowed to do.
+
+1. **Public sources only.** Only information reachable without authentication is
+   collected — public search results, public pages, public directory listings, public
+   invite metadata.
+2. **No private access.** The system never joins servers automatically, reads private
+   channels, collects messages, enumerates members, or guesses invite codes.
+3. **No circumvention.** Authentication, permissions, rate limits, CAPTCHAs, and other
+   anti-abuse mechanisms are respected, never evaded. A source that cannot be accessed
+   within its own rules is dropped, not worked around.
+4. **Community-level data only.** Stored records describe *communities*, not people. No
+   table holds member identity, and no adapter has a code path that could produce it.
+5. **Polite crawling.** `robots.txt` is honoured, requests are rate limited per domain
+   with backoff and jitter, and the crawler identifies itself with a reachable contact.
+6. **Official APIs preferred.** Where a source offers a supported API, it is used in
+   preference to scraping.
+7. **Quality over volume.** The objective is a well-classified set of genuinely relevant
+   communities, not the largest possible count of Discord links.
+
+---
+
+## Specification documents
+
+| Document | Contents |
+|----------|----------|
+| [`purpose and architecture.txt`](docs/spec/purpose%20and%20architecture.txt) | Product purpose, discovery engine, schema, API surface, phases |
+| [`use case.txt`](docs/spec/use%20case.txt) | UC-01 … UC-100 detailed use cases and actor diagrams |
+| [`design architecture.txt`](docs/spec/design%20architecture.txt) | Dark-mode design system, tokens, and per-page layouts |
+| [`tech stack.txt`](docs/spec/tech%20stack.txt) | Technology selection and rationale |
+| [`work schedule.txt`](docs/spec/work%20schedule.txt) | Phase-by-phase development and commit plan |
+
+---
+
+## License
+
+Proprietary. All rights reserved.

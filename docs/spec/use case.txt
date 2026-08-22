@@ -1,0 +1,3345 @@
+# Discord Workforce Discovery App
+
+## Detailed Use Cases
+
+### 1. Primary Actor
+
+The primary actor is the application administrator or researcher.
+
+The administrator uses the system to:
+
+* Define workforce categories
+* Configure discovery targets
+* Search public sources
+* Discover Discord communities
+* Validate invite links
+* Review server relevance
+* Filter results
+* Export relevant servers
+* Monitor discovery jobs
+* Maintain keywords and sources
+
+---
+
+# 2. Main Use Case Overview
+
+```text
+Administrator
+    |
+    +--> Sign In
+    |
+    +--> Manage Occupations
+    |
+    +--> Manage Keywords
+    |
+    +--> Configure Discovery
+    |
+    +--> Start Discovery Job
+    |
+    +--> Monitor Discovery
+    |
+    +--> Review Discovered Servers
+    |
+    +--> Filter / Search Servers
+    |
+    +--> Inspect Server Details
+    |
+    +--> Revalidate Invite
+    |
+    +--> Reclassify Server
+    |
+    +--> Mark Relevant / Irrelevant
+    |
+    +--> Export Results
+    |
+    +--> Monitor Sources
+    |
+    +--> Review Logs
+    |
+    +--> Configure Application
+```
+
+---
+
+# 3. UC-01 — Administrator Login
+
+## Actor
+
+Administrator
+
+## Goal
+
+Authenticate securely before accessing the application.
+
+## Preconditions
+
+* Administrator account exists.
+* Application is running.
+* Database is available.
+
+## Main Flow
+
+1. Administrator opens the login page.
+2. Administrator enters email and password.
+3. Frontend sends credentials to the backend.
+4. Backend validates credentials.
+5. Backend creates an authenticated session/token.
+6. Administrator is redirected to the dashboard.
+
+## Alternative Flow
+
+If credentials are incorrect:
+
+1. Backend rejects the login.
+2. Frontend displays an authentication error.
+3. Administrator can retry.
+
+## Expected Result
+
+Authenticated administrator gains access to protected application pages.
+
+---
+
+# 4. UC-02 — View Main Dashboard
+
+## Actor
+
+Administrator
+
+## Goal
+
+See the current state of the workforce Discord discovery system.
+
+## Main Flow
+
+1. Administrator opens Dashboard.
+2. System loads aggregate statistics.
+3. System displays:
+
+   * Total servers
+   * Valid invites
+   * High-relevance servers
+   * Servers discovered today
+   * Running discovery jobs
+   * Failed jobs
+4. System displays charts.
+5. System displays recent discoveries.
+6. System displays source health.
+
+## Expected Result
+
+Administrator obtains a quick operational overview.
+
+---
+
+# 5. UC-03 — Create Occupation
+
+## Actor
+
+Administrator
+
+## Goal
+
+Add a workforce occupation that should be targeted during discovery.
+
+## Example
+
+```text
+Occupation:
+Warehouse Worker
+
+Category:
+Logistics
+
+Status:
+Active
+```
+
+## Main Flow
+
+1. Administrator opens Occupations.
+2. Administrator clicks "Add Occupation".
+3. Administrator enters occupation name.
+4. Administrator selects category.
+5. Administrator optionally adds description.
+6. Administrator saves the occupation.
+7. Backend stores it.
+8. Occupation becomes available for keyword configuration and discovery.
+
+## Expected Result
+
+New occupation appears in the discovery system.
+
+---
+
+# 6. UC-04 — Edit Occupation
+
+## Goal
+
+Modify an existing occupation.
+
+## Example
+
+```text
+Old:
+Nursing Assistant
+
+New:
+Certified Nursing Assistant / CNA
+```
+
+## Main Flow
+
+1. Administrator selects occupation.
+2. Administrator clicks Edit.
+3. Administrator changes fields.
+4. Administrator saves.
+5. Backend updates the record.
+
+## Expected Result
+
+Future searches use the updated occupation configuration.
+
+---
+
+# 7. UC-05 — Disable Occupation
+
+## Goal
+
+Prevent an occupation from being used in automatic discovery without deleting historical data.
+
+## Main Flow
+
+1. Administrator selects occupation.
+2. Administrator changes status to inactive.
+3. System preserves:
+
+   * Existing servers
+   * Historical searches
+   * Keywords
+   * Metrics
+4. New automated discovery excludes this occupation.
+
+---
+
+# 8. UC-06 — Add Discovery Keywords
+
+## Actor
+
+Administrator
+
+## Goal
+
+Define terms the discovery engine should use when finding communities.
+
+## Example
+
+```text
+Occupation:
+Warehouse Worker
+
+Primary Keywords:
+warehouse worker
+warehouse workers
+warehouse employee
+
+Related:
+distribution center
+fulfillment center
+forklift
+inventory
+
+Companies:
+Amazon
+UPS
+FedEx
+DHL
+
+Community:
+workers
+employees
+staff
+breakroom
+community
+```
+
+## Main Flow
+
+1. Administrator opens Keywords.
+2. Administrator selects occupation.
+3. Administrator adds keyword.
+4. Administrator assigns keyword type.
+5. Administrator assigns priority.
+6. System stores the keyword.
+
+## Expected Result
+
+Keyword becomes available to the query generator.
+
+---
+
+# 9. UC-07 — Bulk Add Keywords
+
+## Goal
+
+Add many discovery keywords efficiently.
+
+## Main Flow
+
+1. Administrator selects an occupation.
+2. Administrator chooses Bulk Add.
+3. Administrator pastes one keyword per line.
+4. Administrator selects keyword type.
+5. System removes exact duplicates.
+6. System displays preview.
+7. Administrator confirms.
+8. Keywords are stored.
+
+---
+
+# 10. UC-08 — Generate Search Queries
+
+## Actor
+
+System
+
+## Trigger
+
+Administrator starts a discovery job.
+
+## Goal
+
+Convert occupation and keyword data into effective search queries.
+
+## Example Inputs
+
+```text
+Occupation:
+Warehouse Worker
+
+Country:
+United States
+
+Language:
+English
+```
+
+## Generated Queries
+
+```text
+"warehouse worker" discord
+
+"warehouse workers" discord server
+
+"warehouse employee" "discord.gg"
+
+"fulfillment center workers" discord
+
+"Amazon warehouse workers" discord
+
+site:reddit.com "warehouse workers" discord
+
+site:discord.gg "warehouse"
+
+"warehouse worker" "United States" discord
+```
+
+## Main Flow
+
+1. System loads occupation.
+2. System loads related keywords.
+3. System loads company keywords.
+4. System loads location settings.
+5. System applies query templates.
+6. System removes duplicate queries.
+7. System scores query priority.
+8. Queries are queued for searching.
+
+---
+
+# 11. UC-09 — Start Manual Discovery
+
+## Actor
+
+Administrator
+
+## Goal
+
+Launch a new workforce Discord discovery job.
+
+## Main Flow
+
+1. Administrator opens Discovery.
+2. Administrator selects occupation.
+3. Administrator selects country.
+4. Administrator selects language.
+5. Administrator selects sources.
+6. Administrator sets maximum query count.
+7. Administrator sets minimum relevance score.
+8. Administrator clicks Start Discovery.
+9. Backend creates discovery job.
+10. Search tasks are sent to the worker queue.
+11. Administrator is redirected to the live job page.
+
+## Expected Result
+
+Discovery begins in the background while progress appears in the dashboard.
+
+---
+
+# 12. UC-10 — Run Scheduled Discovery
+
+## Actor
+
+System
+
+## Goal
+
+Automatically search for new communities at configured intervals.
+
+## Example
+
+```text
+Occupation:
+Warehouse Worker
+
+Frequency:
+Every 12 hours
+```
+
+## Main Flow
+
+1. Scheduler detects a due discovery configuration.
+2. System creates a discovery job.
+3. Search queries are generated.
+4. Workers execute the job.
+5. New servers are processed.
+6. Results are stored.
+7. Job metrics are updated.
+
+---
+
+# 13. UC-11 — Search Public Search Provider
+
+## Actor
+
+Search Worker
+
+## Goal
+
+Retrieve public web results likely to contain Discord communities.
+
+## Main Flow
+
+1. Worker receives search query.
+2. Worker chooses configured search provider.
+3. Search API request is sent.
+4. Provider returns:
+
+   * Title
+   * URL
+   * Snippet
+   * Rank
+5. Results are normalized.
+6. Results are stored.
+7. Potential pages are queued for processing.
+
+## Failure Flow
+
+If provider is rate limited:
+
+1. Source status becomes rate-limited.
+2. Worker applies retry/backoff policy.
+3. Other providers continue working.
+
+---
+
+# 14. UC-12 — Search Reddit
+
+## Actor
+
+Reddit Source Adapter
+
+## Goal
+
+Find public Reddit posts or discussions containing Discord communities relevant to occupations.
+
+## Example
+
+```text
+warehouse worker discord
+
+Amazon employees discord
+
+CNA discord server
+
+restaurant workers discord
+```
+
+## Main Flow
+
+1. Worker sends query through supported Reddit search access.
+2. Public matching posts/comments are retrieved.
+3. System scans results for Discord invite links.
+4. Relevant surrounding text is stored.
+5. Invites are queued for validation.
+
+---
+
+# 15. UC-13 — Search Public Discord Directories
+
+## Actor
+
+Directory Adapter
+
+## Goal
+
+Discover servers from supported public Discord-directory websites.
+
+## Main Flow
+
+1. Worker searches a directory using occupation keywords.
+2. Directory results are parsed.
+3. Public server metadata is extracted.
+4. Discord invite URLs are extracted.
+5. Records are stored with source information.
+
+---
+
+# 16. UC-14 — Crawl a Public Web Page
+
+## Actor
+
+Crawler Worker
+
+## Goal
+
+Inspect a public result page for Discord links and useful classification context.
+
+## Main Flow
+
+1. Worker receives URL.
+2. System checks whether the source is allowed/configured.
+3. HTTP request is performed.
+4. HTML is parsed.
+5. System extracts:
+
+   * Page title
+   * Description
+   * Text
+   * Links
+6. Discord invite links are detected.
+7. Surrounding context is stored.
+
+## Alternative Flow
+
+If the page requires JavaScript rendering:
+
+1. System may use Playwright.
+2. Dynamic content is loaded.
+3. Relevant public information is extracted.
+
+---
+
+# 17. UC-15 — Extract Discord Invite
+
+## Actor
+
+Invite Extractor
+
+## Goal
+
+Identify Discord invite URLs from public content.
+
+## Supported Examples
+
+```text
+discord.gg/example
+
+https://discord.gg/example
+
+discord.com/invite/example
+
+https://discord.com/invite/example
+```
+
+## Main Flow
+
+1. Extractor scans page text and links.
+2. Discord invite pattern is detected.
+3. Invite URL is normalized.
+4. Invite code is extracted.
+5. System checks whether the invite already exists.
+6. New invites are queued for validation.
+
+---
+
+# 18. UC-16 — Normalize Discord Invite
+
+## Goal
+
+Ensure different URL forms resolve to the same normalized invite.
+
+## Example
+
+Input:
+
+```text
+http://discord.gg/abc123
+```
+
+Output:
+
+```text
+https://discord.gg/abc123
+```
+
+Stored:
+
+```text
+invite_code = abc123
+```
+
+---
+
+# 19. UC-17 — Validate Public Discord Invite
+
+## Actor
+
+Invite Validator Worker
+
+## Goal
+
+Determine whether a discovered public Discord invite is currently usable.
+
+## Main Flow
+
+1. Worker receives invite.
+2. System performs supported public validation.
+3. Invite status is determined.
+
+Possible values:
+
+```text
+Valid
+Invalid
+Expired
+Unknown
+Temporarily Unavailable
+```
+
+4. Public server metadata is captured where available.
+5. Validation timestamp is stored.
+
+## Expected Result
+
+Server database reflects current invite health.
+
+---
+
+# 20. UC-18 — Extract Public Server Metadata
+
+## Goal
+
+Save useful metadata available through the public invite or source.
+
+Possible fields:
+
+```text
+Server Name
+
+Description
+
+Icon
+
+Approximate Member Count
+
+Approximate Online Count
+
+Invite Code
+
+Guild ID, when available
+```
+
+Only publicly accessible information should be stored.
+
+---
+
+# 21. UC-19 — Detect Duplicate Server
+
+## Actor
+
+Deduplication Worker
+
+## Goal
+
+Avoid creating multiple server records for the same community.
+
+## Matching Priority
+
+```text
+Guild ID
+↓
+Invite Code
+↓
+Normalized Invite URL
+↓
+Server Name + Metadata Similarity
+```
+
+## Example
+
+Source 1:
+
+```text
+discord.gg/abc123
+```
+
+Source 2:
+
+```text
+discord.com/invite/abc123
+```
+
+System stores:
+
+```text
+One Server
+Two Sources
+```
+
+---
+
+# 22. UC-20 — Preserve Multiple Discovery Sources
+
+## Goal
+
+Retain intelligence about where the same server was found.
+
+## Example
+
+```text
+Warehouse Workers Hub
+
+Sources:
+- Reddit
+- Search API
+- Discord Directory
+- Public Forum
+```
+
+This data helps measure source performance.
+
+---
+
+# 23. UC-21 — Calculate Keyword Relevance
+
+## Actor
+
+Classification Worker
+
+## Goal
+
+Determine whether a server is likely relevant before using AI.
+
+## Example Inputs
+
+```text
+Server Name:
+Amazon Fulfillment Workers
+
+Description:
+Community for Amazon fulfillment center employees.
+
+Query:
+"Amazon warehouse workers" discord
+```
+
+## Scoring
+
+```text
+Occupation Match:
++25
+
+Industry Match:
++15
+
+Worker Terminology:
++15
+
+Company Match:
++10
+
+Source Context:
++10
+```
+
+Final score:
+
+```text
+75
+Strong Match
+```
+
+---
+
+# 24. UC-22 — AI Classify Server
+
+## Actor
+
+AI Classification Worker
+
+## Goal
+
+Determine occupation relevance, industry, language, geography, and confidence.
+
+## Input
+
+```text
+Server Name
+
+Description
+
+Source Title
+
+Source Snippet
+
+Search Query
+
+Surrounding Text
+```
+
+## Output Example
+
+```json
+{
+  "relevant": true,
+  "relevance_score": 92,
+  "occupations": [
+    "Warehouse Worker",
+    "Material Handler"
+  ],
+  "industry": "Logistics",
+  "country": "United States",
+  "language": "English",
+  "confidence": 0.94,
+  "reason": "The community appears focused on warehouse and logistics employees."
+}
+```
+
+---
+
+# 25. UC-23 — Detect Server Language
+
+## Goal
+
+Identify the primary language of a community.
+
+Possible values:
+
+```text
+English
+
+Spanish
+
+Portuguese
+
+French
+
+German
+
+Japanese
+
+Other
+
+Unknown
+```
+
+The system also stores confidence.
+
+Example:
+
+```text
+Language:
+English
+
+Confidence:
+96%
+```
+
+---
+
+# 26. UC-24 — Infer Country
+
+## Goal
+
+Estimate geographic relevance.
+
+System may consider:
+
+* Server description
+* Source page
+* Search query
+* Country keywords
+* State names
+* Cities
+* Employer information
+* Language
+* AI result
+
+Example:
+
+```text
+Country:
+United States
+
+Confidence:
+88%
+```
+
+The system must not assume that English automatically means United States.
+
+---
+
+# 27. UC-25 — View Discovered Servers
+
+## Actor
+
+Administrator
+
+## Goal
+
+Review all discovered communities.
+
+## Main Flow
+
+1. Administrator opens Servers.
+2. Backend loads paginated server records.
+3. UI displays server table.
+
+Columns may include:
+
+```text
+Server
+
+Occupation
+
+Industry
+
+Country
+
+Language
+
+Members
+
+Relevance
+
+Invite Status
+
+Source
+
+Discovered
+
+Actions
+```
+
+---
+
+# 28. UC-26 — Search Servers
+
+## Goal
+
+Find a known or potentially relevant server quickly.
+
+Administrator can search by:
+
+* Server name
+* Invite
+* Occupation
+* Company
+* Industry
+* Country
+* Source
+
+Example:
+
+```text
+Search:
+Amazon
+```
+
+System displays servers matching Amazon-related metadata.
+
+---
+
+# 29. UC-27 — Filter Servers by Occupation
+
+## Example
+
+```text
+Occupation:
+Warehouse Worker
+```
+
+Expected result:
+
+Only servers classified as relevant to warehouse work are displayed.
+
+---
+
+# 30. UC-28 — Filter Servers by Country
+
+Example:
+
+```text
+Country:
+United States
+```
+
+System returns communities likely associated with the United States.
+
+---
+
+# 31. UC-29 — Filter Servers by Relevance
+
+Example:
+
+```text
+Minimum Relevance:
+75
+```
+
+Result:
+
+```text
+Strong
++
+Excellent
+```
+
+Low-confidence results are hidden.
+
+---
+
+# 32. UC-30 — Filter by Invite Status
+
+Administrator can choose:
+
+```text
+Valid
+
+Expired
+
+Invalid
+
+Unknown
+```
+
+Example:
+
+Selecting:
+
+```text
+Valid
+```
+
+shows communities with currently valid public invites.
+
+---
+
+# 33. UC-31 — Filter by Member Count
+
+Example:
+
+```text
+Minimum Members:
+1,000
+```
+
+The system returns servers with publicly available member counts meeting the condition.
+
+Servers without member-count information should be handled separately rather than assumed to have zero members.
+
+---
+
+# 34. UC-32 — Combine Multiple Filters
+
+Example:
+
+```text
+Occupation:
+Warehouse Worker
+
+Country:
+United States
+
+Language:
+English
+
+Invite:
+Valid
+
+Relevance:
+>= 75
+
+Members:
+>= 1,000
+```
+
+System returns only servers matching the available criteria.
+
+---
+
+# 35. UC-33 — View Server Details
+
+## Actor
+
+Administrator
+
+## Goal
+
+Inspect all available information about one community.
+
+## Server Detail Includes
+
+```text
+Server Name
+
+Description
+
+Icon
+
+Invite URL
+
+Invite Status
+
+Member Count
+
+Online Count
+
+Occupation
+
+Industry
+
+Country
+
+Language
+
+Relevance
+
+AI Confidence
+
+Classification Reason
+
+Discovery Sources
+
+First Discovered
+
+Last Seen
+
+Last Validated
+```
+
+---
+
+# 36. UC-34 — Open Discord Invite
+
+## Actor
+
+Administrator
+
+## Goal
+
+Open the public invite externally.
+
+## Main Flow
+
+1. Administrator clicks Open Invite.
+2. System opens the normalized Discord invite URL.
+3. The action does not automatically join the server.
+
+---
+
+# 37. UC-35 — Manually Revalidate Invite
+
+## Actor
+
+Administrator
+
+## Goal
+
+Check whether an older invite is still valid.
+
+## Main Flow
+
+1. Administrator opens server details.
+2. Clicks Revalidate.
+3. Validation worker checks the invite.
+4. Status and timestamp are updated.
+5. UI displays the new status.
+
+---
+
+# 38. UC-36 — Reclassify Server
+
+## Goal
+
+Run classification again after new information becomes available.
+
+## Main Flow
+
+1. Administrator selects Reclassify.
+2. System gathers latest stored context.
+3. Keyword relevance is recalculated.
+4. AI classification runs if appropriate.
+5. New classification is stored.
+6. Previous classification remains in history.
+
+---
+
+# 39. UC-37 — Mark Server Relevant
+
+## Actor
+
+Administrator
+
+## Goal
+
+Provide manual feedback.
+
+## Main Flow
+
+1. Administrator reviews server.
+2. Selects Relevant.
+3. System stores human review.
+4. Server receives reviewed status.
+
+Possible review states:
+
+```text
+Relevant
+
+Maybe
+
+Irrelevant
+
+Blocked
+```
+
+---
+
+# 40. UC-38 — Mark Server Irrelevant
+
+Example:
+
+```text
+Server:
+Gaming Community
+
+Found Query:
+"warehouse discord"
+
+Reason:
+The word "warehouse" refers to a game map, not workers.
+```
+
+Administrator marks:
+
+```text
+Irrelevant
+```
+
+This feedback may later improve classification rules.
+
+---
+
+# 41. UC-39 — Block a Server
+
+## Goal
+
+Prevent a known unwanted server from repeatedly appearing.
+
+## Main Flow
+
+1. Administrator selects Block.
+2. System stores server/guild/invite identity.
+3. Future discovery jobs recognize the blocked server.
+4. The result may still be logged but is excluded from normal review results.
+
+---
+
+# 42. UC-40 — View Discovery Job Progress
+
+## Actor
+
+Administrator
+
+## Goal
+
+Monitor a running discovery job.
+
+## Display
+
+```text
+Status:
+Running
+
+Queries:
+68 / 100
+
+Search Results:
+1,483
+
+Pages Crawled:
+728
+
+Invites Found:
+165
+
+Unique Servers:
+97
+
+Relevant Servers:
+63
+
+Duplicates:
+48
+
+Errors:
+4
+```
+
+Results should appear progressively while the job is running.
+
+---
+
+# 43. UC-41 — View Discovery Pipeline
+
+Example:
+
+```text
+Queries
+100
+  ↓
+Search Results
+1,483
+  ↓
+Pages Processed
+728
+  ↓
+Discord Invites
+165
+  ↓
+Unique Servers
+97
+  ↓
+Relevant Servers
+63
+```
+
+Administrator can identify which stage is reducing results.
+
+---
+
+# 44. UC-42 — Handle Partial Discovery Failure
+
+## Scenario
+
+Reddit search fails while Search API remains operational.
+
+## Expected Behavior
+
+```text
+Reddit:
+Failed
+
+Search API:
+Running
+
+Discord Directory:
+Running
+```
+
+The complete discovery job should not fail because a single adapter failed.
+
+---
+
+# 45. UC-43 — Stop Discovery Job
+
+## Actor
+
+Administrator
+
+## Goal
+
+Stop a long-running discovery job.
+
+## Main Flow
+
+1. Administrator selects Stop.
+2. System prevents new tasks from being queued.
+3. In-progress tasks are handled safely.
+4. Job status becomes:
+
+   * Stopped
+     or
+   * Cancelled
+5. Existing discovered data remains stored.
+
+---
+
+# 46. UC-44 — Retry Failed Tasks
+
+## Goal
+
+Retry temporary failures without restarting the complete discovery.
+
+Examples:
+
+* Search provider timeout
+* Public page temporary failure
+* AI API timeout
+* Invite validation unavailable
+
+System uses:
+
+```text
+Retry Limit
++
+Exponential Backoff
++
+Jitter
+```
+
+---
+
+# 47. UC-45 — View Search Queries
+
+## Actor
+
+Administrator
+
+## Goal
+
+Understand what the discovery engine is searching.
+
+## Table
+
+```text
+Query
+
+Occupation
+
+Provider
+
+Search Count
+
+Results
+
+Servers Found
+
+Relevant Servers
+
+Performance
+
+Last Run
+```
+
+---
+
+# 48. UC-46 — Evaluate Query Performance
+
+## Example
+
+Query A:
+
+```text
+"warehouse worker discord"
+```
+
+Metrics:
+
+```text
+Results:
+480
+
+Servers:
+74
+
+Relevant:
+51
+```
+
+High-performing query.
+
+Query B:
+
+```text
+"jobs discord"
+```
+
+Metrics:
+
+```text
+Results:
+900
+
+Servers:
+25
+
+Relevant:
+1
+```
+
+Low-performing query.
+
+The system should prioritize Query A in future jobs.
+
+---
+
+# 49. UC-47 — View Source Performance
+
+## Actor
+
+Administrator
+
+## Goal
+
+Understand which public discovery sources produce useful servers.
+
+Example:
+
+```text
+Reddit
+
+Queries:
+1,000
+
+Discord Invites:
+250
+
+Unique Servers:
+130
+
+Relevant Servers:
+90
+
+Success Rate:
+96%
+```
+
+---
+
+# 50. UC-48 — Detect Source Degradation
+
+## Scenario
+
+A public source changes HTML structure.
+
+Expected system behavior:
+
+1. Extraction failures increase.
+2. Source success rate drops.
+3. Source status becomes Degraded.
+4. Administrator sees warning.
+5. Other adapters continue running.
+
+---
+
+# 51. UC-49 — View Logs
+
+## Actor
+
+Administrator
+
+## Goal
+
+Investigate application activity and errors.
+
+Filters:
+
+* Time
+* Severity
+* Worker
+* Job
+* Source
+
+Example:
+
+```text
+2026-08-22 14:40
+
+WARNING
+
+CrawlerWorker
+
+Job #143
+
+Reddit
+
+HTTP request timed out
+
+Duration:
+10.2s
+```
+
+---
+
+# 52. UC-50 — Export Server Results
+
+## Actor
+
+Administrator
+
+## Goal
+
+Export relevant communities for external analysis.
+
+## Main Flow
+
+1. Administrator applies filters.
+2. Administrator clicks Export.
+3. Selects format:
+
+   * CSV
+   * JSON
+4. System generates export using current filters.
+5. Export is stored/generated.
+6. Administrator can access the result.
+
+## Export Fields
+
+```text
+Server Name
+
+Discord Invite
+
+Occupation
+
+Industry
+
+Country
+
+Language
+
+Member Count
+
+Relevance Score
+
+AI Confidence
+
+Invite Status
+
+Source
+
+Source URL
+
+Discovery Date
+
+Last Validated
+```
+
+---
+
+# 53. UC-51 — Export Selected Servers
+
+## Goal
+
+Export only manually selected records.
+
+Example:
+
+Administrator checks 25 server rows.
+
+Clicks:
+
+```text
+Export Selected
+```
+
+Only those 25 records are exported.
+
+---
+
+# 54. UC-52 — Export High-Relevance U.S. Servers
+
+Example workflow:
+
+```text
+Country:
+United States
+
+Relevance:
+>= 75
+
+Invite:
+Valid
+```
+
+Then:
+
+```text
+Export CSV
+```
+
+Result is a targeted dataset of stronger matches.
+
+---
+
+# 55. UC-53 — Automatic Invite Revalidation
+
+## Actor
+
+Maintenance Worker
+
+## Goal
+
+Keep invite status reasonably current.
+
+## Main Flow
+
+1. Scheduler selects invites due for revalidation.
+2. Worker checks the public invite.
+3. Status is updated.
+4. Validation timestamp is updated.
+5. Changes are logged.
+
+Example:
+
+```text
+Previous:
+Valid
+
+Current:
+Expired
+```
+
+---
+
+# 56. UC-54 — Automatic Maintenance
+
+Maintenance tasks may include:
+
+* Revalidate old invites
+* Retry unknown invites
+* Clean expired temporary records
+* Recalculate statistics
+* Update source health
+* Refresh caches
+* Identify stuck jobs
+
+---
+
+# 57. UC-55 — Global Search
+
+## Actor
+
+Administrator
+
+## Goal
+
+Navigate quickly to any important entity.
+
+Shortcut:
+
+```text
+Ctrl + K
+```
+
+Search can return:
+
+```text
+Servers
+
+Occupations
+
+Keywords
+
+Queries
+
+Sources
+
+Discovery Jobs
+```
+
+Example:
+
+```text
+Amazon
+```
+
+Possible results:
+
+```text
+Server:
+Amazon Warehouse Workers
+
+Keyword:
+Amazon
+
+Query:
+"Amazon employees discord"
+
+Occupation:
+Warehouse Worker
+```
+
+---
+
+# 58. UC-56 — Configure Search Providers
+
+## Actor
+
+Administrator
+
+## Goal
+
+Enable, disable, or configure supported search providers.
+
+Possible settings:
+
+```text
+Provider:
+Brave Search
+
+Enabled:
+Yes
+
+Daily Request Limit:
+2,000
+```
+
+Credentials must be stored securely through environment/configuration mechanisms and never exposed to frontend clients.
+
+---
+
+# 59. UC-57 — Configure AI Provider
+
+## Actor
+
+Administrator
+
+## Goal
+
+Select supported AI classification provider.
+
+Example:
+
+```text
+Provider:
+Anthropic
+
+Model:
+Configured Model
+
+Enabled:
+Yes
+```
+
+Alternative:
+
+```text
+Provider:
+OpenAI
+```
+
+The application should use a provider abstraction so AI providers can be changed without rewriting the classification pipeline.
+
+---
+
+# 60. UC-58 — Control AI Cost
+
+## Goal
+
+Avoid sending every search result to AI.
+
+Pipeline:
+
+```text
+Search Result
+    ↓
+Discord Invite Found?
+    ↓ Yes
+Keyword Relevance
+    ↓
+Score >= Threshold?
+    ↓ Yes
+AI Classification
+```
+
+Example:
+
+```text
+Keyword Score:
+18
+
+Action:
+Skip AI
+```
+
+Example:
+
+```text
+Keyword Score:
+72
+
+Action:
+Run AI Classification
+```
+
+---
+
+# 61. UC-59 — Configure Rate Limits
+
+## Actor
+
+Administrator
+
+## Goal
+
+Prevent excessive requests to public sources.
+
+Settings may include:
+
+```text
+Requests Per Minute
+
+Concurrent Requests
+
+Retry Limit
+
+Cooldown
+
+Timeout
+```
+
+Each source should have independent limits.
+
+---
+
+# 62. UC-60 — Review Source Health
+
+Possible states:
+
+```text
+Healthy
+
+Degraded
+
+Rate Limited
+
+Unavailable
+
+Disabled
+```
+
+Example:
+
+```text
+Reddit
+
+Status:
+Rate Limited
+
+Retry After:
+15 minutes
+```
+
+---
+
+# 63. UC-61 — Handle Empty Results
+
+## Scenario
+
+No servers satisfy the selected filters.
+
+UI displays:
+
+```text
+No servers found.
+
+Try:
+- Changing your filters
+- Lowering the minimum relevance score
+- Selecting another occupation
+- Running a new discovery
+```
+
+---
+
+# 64. UC-62 — Handle Expired Invite
+
+## Scenario
+
+A previously valid invite expires.
+
+System should:
+
+1. Update invite status.
+2. Preserve server record.
+3. Preserve classification.
+4. Preserve discovery sources.
+5. Show Expired status.
+6. Optionally continue looking for alternate public invites to the same server through future discovery.
+
+---
+
+# 65. UC-63 — Server With Multiple Invites
+
+A Discord server may have multiple public invite links.
+
+Example:
+
+```text
+Server:
+Warehouse Hub
+
+Invite 1:
+discord.gg/warehouse
+
+Status:
+Expired
+
+Invite 2:
+discord.gg/workers123
+
+Status:
+Valid
+```
+
+The canonical server remains active because at least one public invite is valid.
+
+---
+
+# 66. UC-64 — Server Found Again Later
+
+## Scenario
+
+A previously known server is rediscovered three months later.
+
+System should:
+
+1. Match it to existing canonical server.
+2. Add new source if different.
+3. Update `last_seen_at`.
+4. Update metadata where appropriate.
+5. Avoid creating a duplicate server.
+
+---
+
+# 67. UC-65 — New Source Finds Existing Server
+
+Example:
+
+Existing:
+
+```text
+Server:
+CNA Community
+
+Source:
+Reddit
+```
+
+Later discovery:
+
+```text
+Source:
+Public Discord Directory
+```
+
+Expected result:
+
+```text
+One Server
+
+Sources:
+- Reddit
+- Discord Directory
+```
+
+---
+
+# 68. UC-66 — Administrator Reviews Low-Confidence Results
+
+Administrator filters:
+
+```text
+Relevance:
+40–59
+```
+
+Purpose:
+
+Manually inspect weak results to determine whether:
+
+* Keywords should be improved
+* AI classification was wrong
+* Query generation is too broad
+
+---
+
+# 69. UC-67 — Improve Keywords From Results
+
+Example:
+
+Administrator notices many strong communities use:
+
+```text
+fulfillment associate
+```
+
+instead of:
+
+```text
+warehouse worker
+```
+
+Administrator adds:
+
+```text
+fulfillment associate
+```
+
+as a related keyword for Warehouse Worker.
+
+Future discovery jobs then include it.
+
+---
+
+# 70. UC-68 — Improve Company Keywords
+
+Administrator adds employer:
+
+```text
+Target
+```
+
+under Retail.
+
+Future generated queries may include:
+
+```text
+"Target employees" discord
+
+"Target workers" "discord.gg"
+
+site:reddit.com "Target employees" discord
+```
+
+---
+
+# 71. UC-69 — Discover Restaurant Worker Communities
+
+Example configuration:
+
+```text
+Occupation:
+Restaurant Server
+
+Country:
+United States
+
+Language:
+English
+```
+
+Keyword examples:
+
+```text
+restaurant server
+
+waiter
+
+waitress
+
+restaurant worker
+
+hospitality worker
+
+food service worker
+
+restaurant staff
+```
+
+Potential companies:
+
+```text
+Olive Garden
+
+Applebee's
+
+Chili's
+
+Denny's
+```
+
+The same discovery pipeline is used.
+
+---
+
+# 72. UC-70 — Discover Healthcare Worker Communities
+
+Example:
+
+```text
+Occupation:
+Nursing Assistant
+```
+
+Keywords:
+
+```text
+CNA
+
+certified nursing assistant
+
+nursing assistant
+
+caregiver
+
+patient care technician
+```
+
+The system classifies communities based on healthcare relevance.
+
+---
+
+# 73. UC-71 — Discover Retail Worker Communities
+
+Example:
+
+```text
+Occupations:
+Retail Sales Associate
+Cashier
+Grocery Clerk
+Stock Clerk
+```
+
+Companies:
+
+```text
+Walmart
+
+Target
+
+Costco
+
+Kroger
+
+CVS
+
+Walgreens
+
+Best Buy
+
+Home Depot
+
+Lowe's
+```
+
+Queries can combine occupation and employer terms.
+
+---
+
+# 74. UC-72 — Discover Warehouse Communities
+
+Example:
+
+```text
+Occupations:
+Warehouse Worker
+Material Handler
+```
+
+Related keywords:
+
+```text
+warehouse
+
+distribution center
+
+fulfillment center
+
+forklift
+
+inventory
+
+picker
+
+packer
+
+shipping
+
+receiving
+```
+
+---
+
+# 75. UC-73 — Discover Hospitality Communities
+
+Example:
+
+```text
+Occupations:
+Restaurant Server
+Hotel Housekeeping Staff
+Parking Attendant
+```
+
+Related terms:
+
+```text
+hotel worker
+
+housekeeper
+
+hospitality staff
+
+restaurant worker
+
+valet
+
+parking attendant
+```
+
+---
+
+# 76. UC-74 — Review Discovery History
+
+Administrator can view:
+
+```text
+Job ID
+
+Occupation
+
+Country
+
+Sources
+
+Started
+
+Finished
+
+Queries
+
+Servers Found
+
+Relevant Servers
+
+Errors
+
+Status
+```
+
+This allows comparison between discovery runs.
+
+---
+
+# 77. UC-75 — Duplicate Query Prevention
+
+## Scenario
+
+The system generates the same query from several keyword combinations.
+
+Example:
+
+```text
+"warehouse workers" discord
+```
+
+Generated three times.
+
+Expected result:
+
+```text
+Execute once
+```
+
+Query source relationships may still be preserved internally.
+
+---
+
+# 78. UC-76 — Prevent Excessive Repeat Searches
+
+If a query ran recently, the system checks search history.
+
+Example:
+
+```text
+Query:
+"warehouse workers" discord
+
+Last Run:
+20 minutes ago
+
+Minimum Interval:
+12 hours
+```
+
+Expected action:
+
+```text
+Skip
+```
+
+unless administrator explicitly forces a new search.
+
+---
+
+# 79. UC-77 — Discovery With Multiple Sources
+
+Example configuration:
+
+```text
+Search API:
+Enabled
+
+Reddit:
+Enabled
+
+Discord Directories:
+Enabled
+
+Forums:
+Enabled
+```
+
+System executes independent source adapters.
+
+Results converge into the same normalization and classification pipeline.
+
+---
+
+# 80. UC-78 — Discovery Source Failure Isolation
+
+Architecture:
+
+```text
+Search API --------┐
+Reddit ------------┤
+Directory A -------┼--> Normalization Pipeline
+Forum Adapter -----┘
+```
+
+If Directory A fails:
+
+```text
+Search API:
+Continue
+
+Reddit:
+Continue
+
+Forum:
+Continue
+
+Directory A:
+Error / Retry
+```
+
+---
+
+# 81. UC-79 — Human Review Overrides AI
+
+## Scenario
+
+AI classifies a server as:
+
+```text
+Relevant:
+False
+```
+
+Administrator determines it is relevant.
+
+Administrator marks:
+
+```text
+Relevant
+```
+
+Human review should be stored separately and treated as authoritative for manual filtering.
+
+Do not erase historical AI classification.
+
+---
+
+# 82. UC-80 — Preserve Classification History
+
+Example:
+
+```text
+Classification 1
+Score: 55
+Date: June 1
+
+Classification 2
+Score: 78
+Date: July 5
+
+Human Review
+Relevant
+Date: July 6
+```
+
+This allows auditing classification changes.
+
+---
+
+# 83. UC-81 — View Server Discovery History
+
+Example:
+
+```text
+First Seen:
+March 2
+
+Found Again:
+March 19
+
+Found Again:
+April 8
+
+Last Seen:
+August 20
+```
+
+Sources:
+
+```text
+Reddit
+Search API
+Directory
+```
+
+---
+
+# 84. UC-82 — Application Health Check
+
+## Actor
+
+Administrator / Monitoring System
+
+System reports health for:
+
+```text
+Frontend
+
+Backend API
+
+PostgreSQL
+
+Redis
+
+Celery Workers
+
+Scheduler
+
+Search Providers
+
+AI Provider
+```
+
+Example:
+
+```text
+Backend:
+Healthy
+
+PostgreSQL:
+Healthy
+
+Redis:
+Healthy
+
+Celery:
+2/2 Workers Online
+
+Reddit:
+Degraded
+```
+
+---
+
+# 85. UC-83 — Worker Failure Recovery
+
+## Scenario
+
+Classifier worker crashes.
+
+Expected system behavior:
+
+1. Task remains recoverable according to queue policy.
+2. Worker restarts.
+3. Task retries if safe.
+4. Failure is logged.
+5. Discovery job continues where possible.
+
+---
+
+# 86. UC-84 — Application Restart Recovery
+
+If the server restarts:
+
+* Existing database data remains.
+* Completed discovery results remain.
+* Queue state should recover where supported.
+* Incomplete jobs should be identified.
+* Stuck tasks should not silently remain "Running" forever.
+
+---
+
+# 87. UC-85 — Large Dataset Pagination
+
+## Scenario
+
+Database contains:
+
+```text
+100,000 servers
+```
+
+The frontend should not load all records at once.
+
+Use server-side:
+
+```text
+Pagination
+
+Filtering
+
+Sorting
+
+Search
+```
+
+Example:
+
+```text
+Page Size:
+50
+```
+
+---
+
+# 88. UC-86 — Sort Servers
+
+Administrator can sort by:
+
+```text
+Relevance
+
+Member Count
+
+Discovery Date
+
+Last Validated
+
+Server Name
+```
+
+Example:
+
+```text
+Relevance:
+Highest First
+```
+
+---
+
+# 89. UC-87 — Bulk Review Servers
+
+Administrator selects multiple rows.
+
+Possible bulk actions:
+
+```text
+Mark Relevant
+
+Mark Irrelevant
+
+Revalidate
+
+Export
+
+Block
+```
+
+High-impact destructive actions should require confirmation where appropriate.
+
+---
+
+# 90. UC-88 — Review Only New Servers
+
+Administrator filters:
+
+```text
+First Discovered:
+Today
+```
+
+This creates a daily workflow for reviewing newly discovered communities.
+
+---
+
+# 91. UC-89 — Review Servers Found This Week
+
+Dashboard shortcut:
+
+```text
+Servers Found This Week
+186
+```
+
+Clicking it opens filtered server results for that period.
+
+---
+
+# 92. UC-90 — View High-Relevance Servers
+
+Dashboard metric:
+
+```text
+High-Relevance Servers
+3,245
+```
+
+Clicking opens:
+
+```text
+Relevance >= 75
+```
+
+---
+
+# 93. UC-91 — Review Expired Invites
+
+Administrator selects:
+
+```text
+Invite Status:
+Expired
+```
+
+Purpose:
+
+* Recheck them
+* Find alternate invites
+* Keep historical server intelligence
+
+---
+
+# 94. UC-92 — Configure Discovery Threshold
+
+Example:
+
+```text
+Minimum Keyword Score for AI:
+30
+
+Minimum Final Relevance:
+60
+```
+
+Behavior:
+
+```text
+Keyword Score < 30
+→ Skip AI
+
+Final Score < 60
+→ Store but do not show in default relevant view
+```
+
+---
+
+# 95. UC-93 — Source Cost Control
+
+For paid APIs, system tracks:
+
+```text
+Requests Today
+
+Estimated Cost
+
+Daily Limit
+
+Monthly Limit
+```
+
+When configured limits are reached:
+
+```text
+Source:
+Paused
+```
+
+Other sources continue.
+
+---
+
+# 96. UC-94 — AI Usage Monitoring
+
+Dashboard/settings can show:
+
+```text
+Classifications Today
+
+Tokens Used
+
+Estimated Cost
+
+Failures
+
+Average Confidence
+```
+
+This helps control AI expenditure.
+
+---
+
+# 97. UC-95 — Export for Further Research
+
+Administrator filters:
+
+```text
+Occupation:
+Cashier
+
+Country:
+United States
+
+Invite:
+Valid
+
+Relevance:
+>= 75
+```
+
+Then exports a dataset for separate research or outreach planning.
+
+The export should contain community-level public data, not private member information.
+
+---
+
+# 98. UC-96 — Security Audit Trail
+
+Important administrator actions may be logged:
+
+```text
+Login
+
+Create Occupation
+
+Delete Keyword
+
+Start Discovery
+
+Stop Discovery
+
+Block Server
+
+Change Search Provider
+
+Change AI Configuration
+```
+
+Log fields:
+
+```text
+User
+
+Action
+
+Entity
+
+Timestamp
+
+Result
+```
+
+---
+
+# 99. UC-97 — Unauthorized Access
+
+## Scenario
+
+Unauthenticated user opens:
+
+```text
+/servers
+```
+
+Expected result:
+
+```text
+Redirect to /login
+```
+
+Protected API requests return appropriate unauthorized responses.
+
+---
+
+# 100. UC-98 — API Failure on Dashboard
+
+## Scenario
+
+Dashboard statistics API fails.
+
+Expected UI:
+
+```text
+Unable to load dashboard metrics.
+
+[Retry]
+```
+
+Sidebar and rest of the application remain usable.
+
+---
+
+# 101. UC-99 — Database Temporarily Unavailable
+
+Expected behavior:
+
+* Backend returns controlled error.
+* Application does not expose sensitive stack traces.
+* Error is logged.
+* Monitoring is notified.
+* UI displays a service error.
+
+---
+
+# 102. UC-100 — Complete End-to-End User Workflow
+
+Primary application workflow:
+
+```text
+Administrator Logs In
+        ↓
+Creates / Selects Occupation
+        ↓
+Adds Discovery Keywords
+        ↓
+Starts Discovery
+        ↓
+System Generates Search Queries
+        ↓
+Public Sources Are Searched
+        ↓
+Public Pages Are Processed
+        ↓
+Discord Invites Are Extracted
+        ↓
+Invites Are Normalized
+        ↓
+Invites Are Validated
+        ↓
+Duplicates Are Removed
+        ↓
+Keyword Relevance Is Calculated
+        ↓
+AI Classification Runs
+        ↓
+Language / Country Are Inferred
+        ↓
+Servers Are Stored
+        ↓
+Administrator Reviews Results
+        ↓
+Filters High-Relevance Servers
+        ↓
+Inspects Server Details
+        ↓
+Manually Reviews Results
+        ↓
+Exports Relevant Dataset
+```
+
+---
+
+# 103. Main System Actors
+
+```text
+Administrator
+
+Frontend Application
+
+Backend API
+
+PostgreSQL
+
+Redis
+
+Search Worker
+
+Crawler Worker
+
+Invite Extractor
+
+Invite Validator
+
+Deduplication Worker
+
+Classification Worker
+
+AI Provider
+
+Search Providers
+
+Scheduler
+```
+
+---
+
+# 104. System Use Case Diagram
+
+```text
+                         ┌──────────────────────┐
+                         │    Administrator     │
+                         └──────────┬───────────┘
+                                    │
+          ┌─────────────────────────┼──────────────────────────┐
+          │                         │                          │
+          ▼                         ▼                          ▼
+   Manage Research             Run Discovery              Review Data
+          │                         │                          │
+          ▼                         ▼                          ▼
+   Occupations                 Generate Queries          Search Servers
+   Keywords                    Search Sources            Filter Servers
+   Companies                   Crawl Pages               View Details
+   Sources                     Extract Invites           Review Results
+                               Validate Invites          Export Results
+                               Deduplicate
+                               Classify
+                               Store
+```
+
+---
+
+# 105. Discovery Engine Use Case Diagram
+
+```text
+Administrator
+      |
+      v
+Start Discovery
+      |
+      v
+Query Generator
+      |
+      v
+Search Providers
+      |
+      +----------+-----------+-------------+
+      |          |           |             |
+      v          v           v             v
+ Search API    Reddit     Directories    Websites
+      |          |           |             |
+      +----------+-----------+-------------+
+                         |
+                         v
+                   Public Results
+                         |
+                         v
+                    Page Crawler
+                         |
+                         v
+                 Discord Extractor
+                         |
+                         v
+                  Invite Validator
+                         |
+                         v
+                   Deduplication
+                         |
+                         v
+                Keyword Classifier
+                         |
+                         v
+                  AI Classifier
+                         |
+                         v
+                     Database
+                         |
+                         v
+                 Server Dashboard
+```
+
+---
+
+# 106. Data Review Use Case Diagram
+
+```text
+Server Database
+      |
+      v
+Server List
+      |
+      +----------------------------+
+      |                            |
+      v                            v
+Apply Filters                 Search Servers
+      |                            |
+      +-------------+--------------+
+                    |
+                    v
+              Select Server
+                    |
+                    v
+             Server Details
+                    |
+        +-----------+-----------+
+        |           |           |
+        v           v           v
+   Revalidate   Reclassify    Review
+        |                       |
+        v                       v
+ Update Status           Relevant / Maybe /
+                         Irrelevant / Blocked
+```
+
+---
+
+# 107. Core Business Rule
+
+The system's objective is not:
+
+```text
+Find the maximum possible number of Discord links.
+```
+
+The objective is:
+
+```text
+Find as many useful, publicly discoverable Discord communities
+as possible that have a reasonable relationship to the target
+occupations, then validate, classify, rank, and organize them.
+```
+
+Quality indicators should therefore include:
+
+```text
+Unique Servers
+
+Valid Invites
+
+Relevant Servers
+
+High-Relevance Servers
+
+Duplicate Rate
+
+Source Effectiveness
+
+Query Effectiveness
+
+Classification Confidence
+```
+
+---
+
+# 108. Privacy and Access Rule
+
+The discovery system should operate only on publicly accessible community information.
+
+It should not attempt to:
+
+* Access private Discord channels
+* Scrape private messages
+* Collect hidden member data
+* Circumvent Discord permissions
+* Guess private invite codes
+* Bypass authentication
+* Bypass CAPTCHAs
+* Evade source access restrictions
+* Automatically impersonate Discord users
+
+The use cases focus on discovery and organization of public community information.
+
+---
+
+# 109. MVP Use Cases
+
+The MVP should support these use cases first:
+
+```text
+UC-01  Login
+
+UC-03  Create Occupation
+
+UC-06  Add Keywords
+
+UC-08  Generate Queries
+
+UC-09  Start Discovery
+
+UC-11  Search Public Provider
+
+UC-14  Process Public Pages
+
+UC-15  Extract Discord Invites
+
+UC-17  Validate Invites
+
+UC-19  Deduplicate Servers
+
+UC-21  Calculate Relevance
+
+UC-22  AI Classify Servers
+
+UC-25  View Servers
+
+UC-26  Search Servers
+
+UC-27  Filter by Occupation
+
+UC-29  Filter by Relevance
+
+UC-33  View Server Details
+
+UC-37  Manual Review
+
+UC-40  Monitor Discovery Job
+
+UC-50  Export Results
+```
+
+---
+
+# 110. Phase 2 Use Cases
+
+After MVP, implement:
+
+```text
+Scheduled Discovery
+
+Reddit Discovery
+
+Multiple Search Providers
+
+Discord Directory Adapters
+
+Source Health Monitoring
+
+Language Detection
+
+Country Inference
+
+Automatic Revalidation
+
+Advanced Filters
+
+Query Performance
+
+Source Performance
+
+Bulk Actions
+
+Classification History
+```
+
+---
+
+# 111. Phase 3 Use Cases
+
+Future advanced functionality:
+
+```text
+Automatic Keyword Expansion
+
+Query Optimization
+
+Human Feedback Learning
+
+Source Prioritization
+
+Trend Detection
+
+Server Growth Tracking
+
+New Server Alerts
+
+Invite Expiration Alerts
+
+Advanced Analytics
+
+Discovery Recommendations
+```
+
+---
+
+# 112. Acceptance Scenario
+
+A successful real-world workflow should look like this:
+
+```text
+Administrator selects:
+
+Occupation:
+Warehouse Worker
+
+Country:
+United States
+
+Language:
+English
+
+Sources:
+Search API
+Reddit
+Discord Directories
+
+Maximum Queries:
+100
+
+Minimum Relevance:
+60
+```
+
+The system then:
+
+```text
+Generates 100 targeted queries
+
+Searches configured public sources
+
+Processes public result pages
+
+Extracts Discord invite URLs
+
+Validates invites
+
+Removes duplicates
+
+Classifies communities
+
+Infers language and geography
+
+Stores results
+
+Ranks servers by relevance
+```
+
+The administrator may then apply:
+
+```text
+Country:
+United States
+
+Invite:
+Valid
+
+Relevance:
+>= 75
+
+Members:
+>= 1,000
+```
+
+and receive a focused list of public Discord communities strongly related to warehouse workers.
+
+The administrator can inspect each community, manually review classifications, and export the relevant results.

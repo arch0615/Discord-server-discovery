@@ -1,0 +1,184 @@
+TECH STACK
+
+Frontend
+- Next.js
+- React
+- TypeScript
+- Tailwind CSS
+- shadcn/ui
+- TanStack Table
+- React Query / TanStack Query
+- Recharts
+
+Backend
+- Python
+- FastAPI
+- Pydantic
+- SQLAlchemy
+- Alembic
+
+Database
+- PostgreSQL
+
+Background Jobs
+- Redis
+- Celery
+- Celery Beat
+
+Web Crawling / Public Data Collection
+- httpx
+- requests
+- BeautifulSoup
+- Playwright
+- lxml
+
+Search / Discovery Integrations
+- Google-compatible Search API
+- Bing Search API
+- Brave Search API
+- Serper API
+- Reddit API
+- Public Discord directory adapters
+- Public forum and website adapters
+
+Discord Processing
+- Discord invite URL parser
+- Public Discord invite validation
+- Invite normalization
+- Guild/server metadata extraction where publicly available
+
+AI / Classification
+- OpenAI API or Anthropic API
+- Structured JSON classification
+- Keyword-based pre-filtering
+- Relevance scoring
+- Language detection
+- Country/location inference
+
+Authentication
+- JWT authentication
+- Secure HTTP-only cookies
+- bcrypt / Argon2 password hashing
+
+API Style
+- REST API
+- JSON responses
+- OpenAPI / Swagger documentation through FastAPI
+
+Data Export
+- CSV
+- JSON
+- Pandas for larger export/reporting operations if needed
+
+Logging / Monitoring
+- Python logging or Structlog
+- Sentry
+- Prometheus
+- Grafana
+
+Testing
+- Pytest
+- pytest-asyncio
+- FastAPI TestClient / HTTPX
+- Vitest
+- React Testing Library
+- Playwright for end-to-end tests
+
+Infrastructure
+- Docker
+- Docker Compose
+- Nginx
+
+Production Deployment
+- Ubuntu VPS
+- Docker Compose
+- Nginx reverse proxy
+- Let's Encrypt SSL
+- PostgreSQL
+- Redis
+- Next.js frontend container
+- FastAPI backend container
+- Celery worker containers
+- Celery Beat scheduler container
+
+CI/CD
+- Git
+- GitHub
+- GitHub Actions
+
+Development Tools
+- VS Code
+- Claude.ai / Claude Code
+- GitHub
+- Docker Desktop
+- Postman or Bruno
+- pgAdmin or DBeaver
+
+Recommended Repository Structure
+
+discord-workforce-discovery/
+├── frontend/
+│   ├── Next.js
+│   ├── React
+│   ├── TypeScript
+│   └── Tailwind
+│
+├── backend/
+│   ├── FastAPI
+│   ├── SQLAlchemy
+│   ├── Pydantic
+│   └── Alembic
+│
+├── workers/
+│   ├── Celery
+│   ├── search workers
+│   ├── crawler workers
+│   ├── validation workers
+│   └── classification workers
+│
+├── sources/
+│   ├── search providers
+│   ├── Reddit
+│   ├── Discord directories
+│   ├── forums
+│   └── websites
+│
+├── database/
+│   └── PostgreSQL
+│
+├── cache-queue/
+│   └── Redis
+│
+├── nginx/
+│
+├── docker/
+│
+├── tests/
+│
+├── docker-compose.yml
+└── .env
+
+Recommended Core Stack
+
+Frontend:
+Next.js + React + TypeScript + Tailwind + shadcn/ui
+
+Backend:
+Python + FastAPI + SQLAlchemy
+
+Database:
+PostgreSQL
+
+Queue:
+Redis + Celery
+
+Crawler:
+httpx + BeautifulSoup + Playwright
+
+AI:
+OpenAI API or Anthropic API
+
+Deployment:
+Docker + Docker Compose + Nginx + Ubuntu VPS
+
+This combination is recommended because the application is both a web dashboard and a data-discovery/crawling system. Next.js is strong for the dashboard, while Python is especially suitable for crawling, text processing, classification, AI integration, and background workers.

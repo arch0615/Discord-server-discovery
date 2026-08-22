@@ -1,0 +1,2590 @@
+PROJECT NAME
+Discord Workforce Server Discovery Platform
+
+
+==================================================
+1. PROJECT PURPOSE
+==================================================
+
+Build a web-based application that discovers, collects, validates, categorizes, and manages large numbers of publicly accessible Discord communities that may contain people working in specific occupations.
+
+The target occupations include:
+
+- Retail Sales Associates
+- Grocery Clerks
+- Cashiers
+- Stock Clerks
+- Warehouse Workers
+- Material Handlers
+- Packaging / Production Workers
+- Nursing Assistants
+- Home Health Aides
+- Parking Attendants
+- Restaurant Servers
+- Hotel Housekeeping Staff
+
+The application should NOT depend only on Discord's built-in Server Discovery.
+
+Many relevant Discord communities are:
+
+- Not listed in Discord Discovery
+- Advertised on external websites
+- Shared through public Discord directories
+- Shared on Reddit
+- Shared through forums
+- Listed on community websites
+- Indexed by search engines
+- Shared through public social-media posts
+- Accessible through public Discord invite links
+
+The system should discover these publicly advertised communities from multiple sources and consolidate them into one searchable database.
+
+
+==================================================
+2. PRIMARY OBJECTIVE
+==================================================
+
+The application should continuously discover Discord servers that are potentially relevant to selected occupations.
+
+For every discovered server, the application should attempt to determine:
+
+- Server name
+- Discord invite URL
+- Invite status
+- Server description
+- Approximate member count, when publicly available
+- Online member count, when publicly available
+- Language
+- Probable country or geographic focus
+- Relevant occupation categories
+- Industry category
+- Source where the server was discovered
+- Source URL
+- Discovery date
+- Last validation date
+- Relevance score
+- Confidence score
+- Duplicate status
+- Invite expiration status
+
+The application should then allow the user to search, filter, sort, review, export, and manage those servers.
+
+
+==================================================
+3. IMPORTANT PRODUCT PRINCIPLE
+==================================================
+
+This application is a PUBLIC COMMUNITY DISCOVERY SYSTEM.
+
+It should only collect information available through publicly accessible sources.
+
+Do not attempt to:
+
+- Bypass private Discord server access
+- Circumvent authentication
+- Guess private invite codes
+- Scrape private channels
+- Access user accounts without authorization
+- Collect private Discord messages
+- Bypass Discord permissions
+- Evade CAPTCHAs or anti-abuse mechanisms
+- Access servers without a legitimate public invite
+
+The system should focus on discovering publicly advertised Discord communities.
+
+
+==================================================
+4. TARGET USER
+==================================================
+
+The primary user is an administrator/researcher who wants to identify large numbers of Discord communities related to particular occupations.
+
+The administrator should be able to:
+
+1. Define target occupations.
+2. Add search keywords.
+3. Start discovery jobs.
+4. See discovered servers.
+5. Review relevance scores.
+6. Reject irrelevant servers.
+7. validate Discord invite links.
+8. Search by occupation.
+9. Search by country.
+10. Search by language.
+11. Search by server size.
+12. Search by source.
+13. Export results.
+14. Track previously discovered servers.
+15. Automatically re-check old Discord invites.
+
+
+==================================================
+5. HIGH-LEVEL SYSTEM ARCHITECTURE
+==================================================
+
+Use a modular architecture.
+
+Recommended architecture:
+
+Frontend
+    |
+    v
+Backend API
+    |
+    +--------------------+
+    |                    |
+    v                    v
+PostgreSQL          Job Queue
+                         |
+                         v
+                  Discovery Workers
+                         |
+        +----------------+----------------+
+        |                |                |
+        v                v                v
+ Search Providers   Public Sources   Discord Invite
+                                     Validation
+        |
+        v
+ Extraction Engine
+        |
+        v
+ Normalization Engine
+        |
+        v
+ Deduplication Engine
+        |
+        v
+ AI Classification Engine
+        |
+        v
+ PostgreSQL
+
+
+==================================================
+6. RECOMMENDED TECHNOLOGY STACK
+==================================================
+
+FRONTEND
+
+Recommended:
+
+- Next.js
+- React
+- TypeScript
+- Tailwind CSS
+- shadcn/ui
+
+Why:
+
+Next.js provides a strong full-stack web foundation and makes it easy to create dashboards, APIs, authentication, and server-side functionality.
+
+
+BACKEND
+
+Preferred option:
+
+- Python
+- FastAPI
+
+Alternative:
+
+- Node.js
+- NestJS
+
+Python is recommended because the discovery system will involve:
+
+- Web crawling
+- Search processing
+- Text extraction
+- Data classification
+- NLP
+- AI integration
+- Background processing
+
+
+DATABASE
+
+Use:
+
+PostgreSQL
+
+Optional ORM:
+
+Python:
+- SQLAlchemy
+
+Node:
+- Prisma
+
+
+QUEUE SYSTEM
+
+Use:
+
+Redis
+
+with:
+
+Celery
+
+or
+
+RQ
+
+If using Node.js:
+
+BullMQ
+
+
+CRAWLING / SCRAPING
+
+Use:
+
+- requests
+- httpx
+- BeautifulSoup
+- Playwright
+
+Playwright should only be used when JavaScript rendering is required.
+
+Prefer lightweight HTTP requests whenever possible.
+
+
+AI CLASSIFICATION
+
+Support:
+
+- OpenAI API
+or
+- Anthropic API
+
+Use AI only after basic keyword filtering to reduce API costs.
+
+
+SEARCH SOURCES
+
+Design the system with adapters.
+
+Potential public source adapters:
+
+- Search engines
+- Discord directories
+- Reddit
+- Forums
+- Public community websites
+- Public blog posts
+- GitHub pages/repositories where relevant
+- Public social posts
+- Public Discord invite pages
+
+Do not tightly couple the application to one provider.
+
+
+==================================================
+7. DISCOVERY ENGINE
+==================================================
+
+The Discovery Engine is the most important part of the application.
+
+It should accept:
+
+Occupation
++
+Keyword group
++
+Country
++
+Language
++
+Source configuration
+
+Example:
+
+Occupation:
+Warehouse Worker
+
+Keywords:
+
+warehouse
+warehouse workers
+warehouse jobs
+logistics
+distribution center
+fulfillment center
+forklift
+material handler
+inventory
+Amazon warehouse
+FedEx workers
+UPS workers
+logistics workers
+
+Country:
+
+United States
+
+Language:
+
+English
+
+
+The engine should automatically generate many search queries.
+
+
+Example queries:
+
+"warehouse workers" discord
+
+"warehouse jobs" discord server
+
+"logistics workers" discord
+
+"fulfillment center" discord
+
+"material handler" discord
+
+site:discord.gg warehouse
+
+site:discord.com/invite warehouse
+
+site:reddit.com warehouse discord
+
+"warehouse" "discord.gg"
+
+"logistics" "discord.gg"
+
+"forklift" discord community
+
+"distribution center workers" discord
+
+
+The query generation system should combine:
+
+occupation keywords
++
+industry keywords
++
+community keywords
++
+Discord keywords
++
+location keywords
+
+
+==================================================
+8. KEYWORD MANAGEMENT SYSTEM
+==================================================
+
+Create a database of keyword groups.
+
+Example:
+
+CATEGORY:
+Retail
+
+OCCUPATIONS:
+
+Retail Sales Associate
+Cashier
+Grocery Clerk
+Stock Clerk
+
+
+PRIMARY KEYWORDS:
+
+retail worker
+retail workers
+retail employee
+store employee
+cashier
+grocery worker
+stock associate
+sales associate
+
+
+RELATED KEYWORDS:
+
+Walmart
+Target
+Costco
+Kroger
+CVS
+Walgreens
+Home Depot
+Lowe's
+Best Buy
+supermarket
+grocery
+retail jobs
+
+
+COMMUNITY KEYWORDS:
+
+community
+workers
+employees
+staff
+jobs
+career
+work
+breakroom
+coworkers
+discussion
+
+
+DISCORD KEYWORDS:
+
+discord
+discord.gg
+discord server
+discord community
+join discord
+
+
+Allow the administrator to create and modify keyword groups.
+
+
+==================================================
+9. SEARCH QUERY GENERATOR
+==================================================
+
+Build an automatic query-generation module.
+
+Example template system:
+
+"{occupation}" discord
+
+"{occupation}" discord server
+
+"{occupation}" discord community
+
+"{occupation}" "discord.gg"
+
+"{industry}" workers discord
+
+"{company}" employees discord
+
+"{occupation}" "{country}" discord
+
+"{occupation}" "{city}" discord
+
+site:reddit.com "{occupation}" discord
+
+site:discord.gg "{keyword}"
+
+site:discord.com/invite "{keyword}"
+
+
+Avoid sending thousands of nearly identical queries.
+
+Add:
+
+- Query deduplication
+- Query priority
+- Search history
+- Query status
+- Last searched timestamp
+
+
+==================================================
+10. SOURCE ADAPTER ARCHITECTURE
+==================================================
+
+Every discovery source should use the same interface.
+
+Example:
+
+SourceAdapter
+
+Methods:
+
+search(query)
+extract_results()
+normalize_result()
+get_rate_limit()
+handle_error()
+
+
+Implement adapters such as:
+
+SearchEngineAdapter
+
+RedditAdapter
+
+DiscordDirectoryAdapter
+
+ForumAdapter
+
+WebsiteAdapter
+
+
+This architecture makes it easy to add new discovery sources later.
+
+
+==================================================
+11. DISCORD INVITE EXTRACTION
+==================================================
+
+Create a dedicated Discord Invite Extractor.
+
+Detect formats such as:
+
+https://discord.gg/example
+
+http://discord.gg/example
+
+https://discord.com/invite/example
+
+discord.gg/example
+
+discord.com/invite/example
+
+
+Normalize every invite.
+
+Example:
+
+Input:
+
+http://discord.gg/abc123
+
+Normalized:
+
+https://discord.gg/abc123
+
+
+Extract:
+
+invite_code = abc123
+
+
+Store both:
+
+invite_url
+invite_code
+
+
+==================================================
+12. DISCORD INVITE VALIDATION
+==================================================
+
+Create an invite-validation worker.
+
+For each invite:
+
+Determine:
+
+- Valid
+- Invalid
+- Expired
+- Unknown
+- Temporarily unavailable
+
+When publicly available, capture metadata such as:
+
+- Guild/server name
+- Description
+- Approximate member count
+- Approximate online count
+- Server icon URL
+- Invite code
+
+
+Do not continuously revalidate every server.
+
+Recommended schedule:
+
+New invite:
+Validate immediately.
+
+Valid invite:
+Revalidate periodically.
+
+Invalid invite:
+Retry a limited number of times.
+
+Expired invite:
+Mark expired.
+
+Unknown:
+Retry later.
+
+
+==================================================
+13. SERVER NORMALIZATION
+==================================================
+
+Different sources may provide different versions of the same server.
+
+Example:
+
+discord.gg/abc123
+
+discord.com/invite/abc123
+
+Both should resolve to the same record.
+
+
+Normalize:
+
+- Invite code
+- Invite URL
+- Server name
+- Source URL
+- Description text
+- Language
+- Country
+
+
+==================================================
+14. DUPLICATE DETECTION
+==================================================
+
+Duplicate servers will be very common.
+
+Deduplication should happen using multiple methods.
+
+Priority 1:
+
+Discord guild/server ID when available.
+
+Priority 2:
+
+Invite code.
+
+Priority 3:
+
+Normalized invite URL.
+
+Priority 4:
+
+Server name + metadata similarity.
+
+
+Create:
+
+canonical_server
+
+and
+
+server_sources
+
+
+Example:
+
+Server:
+
+Warehouse Workers Hub
+
+Sources:
+
+Reddit
+Google
+Discord directory
+Forum
+
+
+Store one server record but preserve every discovery source.
+
+
+==================================================
+15. SERVER CLASSIFICATION
+==================================================
+
+Every discovered server should be classified.
+
+Possible categories:
+
+Retail
+
+Warehouse
+
+Logistics
+
+Manufacturing
+
+Healthcare
+
+Hospitality
+
+Restaurant
+
+Hotel
+
+Parking
+
+General Workers
+
+Jobs
+
+Career
+
+Company-specific
+
+Union/community
+
+Unrelated
+
+
+A server may have multiple categories.
+
+
+Example:
+
+Amazon Warehouse Workers
+
+Categories:
+
+Warehouse
+Logistics
+Company-specific
+
+
+==================================================
+16. AI CLASSIFICATION ENGINE
+==================================================
+
+Use AI to decide whether a Discord server is relevant.
+
+Input:
+
+Server name
+Description
+Source title
+Source snippet
+Discovery query
+Page surrounding text
+
+
+Ask the AI to return structured JSON.
+
+Example:
+
+{
+  "relevant": true,
+  "relevance_score": 92,
+  "occupations": [
+    "Warehouse Worker",
+    "Material Handler"
+  ],
+  "industry": "Warehouse / Logistics",
+  "country": "United States",
+  "language": "English",
+  "reason": "Community appears focused on warehouse employees and logistics workers.",
+  "confidence": 0.91
+}
+
+
+Store the AI result.
+
+
+==================================================
+17. RELEVANCE SCORING
+==================================================
+
+Create a relevance score between:
+
+0-100
+
+
+Example scoring:
+
+Occupation keyword match:
++25
+
+Industry keyword:
++15
+
+Employee/workers keyword:
++15
+
+Discord description match:
++10
+
+Country match:
++10
+
+Source context match:
++10
+
+AI confidence:
++15
+
+
+Example classification:
+
+90-100
+Excellent match
+
+75-89
+Strong match
+
+60-74
+Possible match
+
+40-59
+Weak match
+
+0-39
+Probably irrelevant
+
+
+Allow the administrator to filter by minimum relevance score.
+
+
+==================================================
+18. COUNTRY DETECTION
+==================================================
+
+Country detection should combine:
+
+- Server description
+- Source text
+- Search query
+- Geographic keywords
+- Language
+- Company references
+- City/state references
+
+
+Example:
+
+Keywords:
+
+USA
+US
+United States
+Texas
+California
+NYC
+Chicago
+Florida
+
+
+Country should have:
+
+country
+country_confidence
+
+
+Do not assume English automatically means United States.
+
+
+==================================================
+19. LANGUAGE DETECTION
+==================================================
+
+Automatically detect server language.
+
+Examples:
+
+English
+Spanish
+Portuguese
+French
+German
+Japanese
+Other
+
+
+Store:
+
+primary_language
+
+language_confidence
+
+
+==================================================
+20. DATABASE STRUCTURE
+==================================================
+
+Suggested database tables:
+
+
+users
+
+id
+email
+password_hash
+role
+created_at
+
+
+occupations
+
+id
+name
+category
+active
+
+
+keywords
+
+id
+occupation_id
+keyword
+keyword_type
+priority
+
+
+search_queries
+
+id
+occupation_id
+query
+source
+country
+language
+priority
+status
+last_run_at
+created_at
+
+
+discovery_jobs
+
+id
+status
+started_at
+completed_at
+queries_processed
+results_found
+servers_found
+errors
+
+
+search_results
+
+id
+query_id
+source
+title
+url
+snippet
+raw_data
+discovered_at
+
+
+discord_servers
+
+id
+guild_id
+name
+description
+icon_url
+member_count
+online_count
+language
+language_confidence
+country
+country_confidence
+relevance_score
+ai_confidence
+status
+first_discovered_at
+last_seen_at
+last_validated_at
+
+
+discord_invites
+
+id
+server_id
+invite_code
+invite_url
+status
+first_seen_at
+last_checked_at
+
+
+server_occupations
+
+server_id
+occupation_id
+confidence
+
+
+server_sources
+
+id
+server_id
+source_type
+source_url
+source_title
+query_id
+discovered_at
+
+
+classification_results
+
+id
+server_id
+model
+relevance_score
+classification_json
+created_at
+
+
+crawler_logs
+
+id
+source
+url
+status
+response_code
+error
+created_at
+
+
+==================================================
+21. BACKEND API
+==================================================
+
+Create REST API endpoints.
+
+
+AUTH
+
+POST /api/auth/login
+
+POST /api/auth/logout
+
+
+SERVERS
+
+GET /api/servers
+
+GET /api/servers/:id
+
+PATCH /api/servers/:id
+
+DELETE /api/servers/:id
+
+
+Example filters:
+
+GET /api/servers?occupation=warehouse-worker
+
+GET /api/servers?country=US
+
+GET /api/servers?language=en
+
+GET /api/servers?minScore=75
+
+GET /api/servers?status=valid
+
+
+DISCOVERY
+
+POST /api/discovery/start
+
+GET /api/discovery/jobs
+
+GET /api/discovery/jobs/:id
+
+POST /api/discovery/jobs/:id/stop
+
+
+KEYWORDS
+
+GET /api/keywords
+
+POST /api/keywords
+
+PATCH /api/keywords/:id
+
+DELETE /api/keywords/:id
+
+
+OCCUPATIONS
+
+GET /api/occupations
+
+POST /api/occupations
+
+PATCH /api/occupations/:id
+
+
+EXPORT
+
+GET /api/export/csv
+
+GET /api/export/json
+
+
+==================================================
+22. ADMIN DASHBOARD
+==================================================
+
+Create a professional dashboard.
+
+
+SIDEBAR:
+
+Dashboard
+
+Servers
+
+Discovery
+
+Occupations
+
+Keywords
+
+Queries
+
+Sources
+
+Exports
+
+Logs
+
+Settings
+
+
+==================================================
+23. DASHBOARD HOME
+==================================================
+
+Display statistics such as:
+
+Total Servers
+
+Valid Invites
+
+Expired Invites
+
+Servers Found Today
+
+Servers Found This Week
+
+High-Relevance Servers
+
+Countries
+
+Languages
+
+Sources
+
+
+Charts:
+
+Servers discovered per day
+
+Servers by occupation
+
+Servers by country
+
+Servers by source
+
+Average relevance score
+
+
+==================================================
+24. SERVER LIST PAGE
+==================================================
+
+Use a large data table.
+
+
+Columns:
+
+Server Name
+
+Occupation
+
+Industry
+
+Country
+
+Language
+
+Members
+
+Relevance
+
+Invite Status
+
+Source
+
+Discovered
+
+Last Checked
+
+
+Filters:
+
+Occupation
+
+Category
+
+Country
+
+Language
+
+Member count
+
+Relevance score
+
+Invite status
+
+Source
+
+Discovery date
+
+
+Actions:
+
+View
+
+Open Invite
+
+Revalidate
+
+Reclassify
+
+Reject
+
+Delete
+
+
+==================================================
+25. SERVER DETAIL PAGE
+==================================================
+
+Display:
+
+Server name
+
+Description
+
+Icon
+
+Discord invite
+
+Invite status
+
+Member count
+
+Online members
+
+Occupations
+
+Industry
+
+Country
+
+Language
+
+Relevance score
+
+Confidence score
+
+AI explanation
+
+
+Also show:
+
+Discovery sources
+
+Search query that found it
+
+First discovered date
+
+Last validated date
+
+Invite history
+
+Classification history
+
+
+==================================================
+26. DISCOVERY PAGE
+==================================================
+
+Allow administrator to configure a search.
+
+Fields:
+
+Occupation
+
+Country
+
+Language
+
+Sources
+
+Maximum queries
+
+Minimum relevance
+
+
+Button:
+
+Start Discovery
+
+
+Show live progress:
+
+Queries generated
+
+Queries searched
+
+Pages processed
+
+Discord invites detected
+
+New servers found
+
+Duplicates skipped
+
+Relevant servers
+
+Errors
+
+
+==================================================
+27. AUTOMATIC DISCOVERY
+==================================================
+
+Support scheduled discovery.
+
+Examples:
+
+Every 6 hours
+
+Every 12 hours
+
+Every day
+
+Every week
+
+
+Allow different schedules per occupation.
+
+
+Example:
+
+Warehouse workers:
+Every 12 hours
+
+Nursing assistants:
+Daily
+
+Retail workers:
+Every 6 hours
+
+
+==================================================
+28. BACKGROUND WORKERS
+==================================================
+
+Create different worker types.
+
+
+SearchWorker
+
+Runs search queries.
+
+
+PageCrawlerWorker
+
+Downloads public pages.
+
+
+InviteExtractorWorker
+
+Extracts Discord invite links.
+
+
+InviteValidationWorker
+
+Checks invite status.
+
+
+ClassificationWorker
+
+Runs AI classification.
+
+
+DeduplicationWorker
+
+Merges duplicates.
+
+
+MaintenanceWorker
+
+Revalidates existing invites.
+
+
+==================================================
+29. JOB QUEUE DESIGN
+==================================================
+
+Example queues:
+
+discovery.search
+
+discovery.crawl
+
+discord.extract
+
+discord.validate
+
+server.classify
+
+server.deduplicate
+
+server.revalidate
+
+
+Use different worker concurrency levels.
+
+Search providers should have strict throttling.
+
+
+==================================================
+30. RATE LIMITING
+==================================================
+
+Rate limiting must be built into the architecture.
+
+For each external domain, maintain:
+
+requests_per_minute
+
+last_request
+
+failure_count
+
+blocked_until
+
+
+Use:
+
+exponential backoff
+
+random jitter
+
+retry limits
+
+
+Do not aggressively crawl websites.
+
+
+==================================================
+31. ROBOTS.TXT AND SOURCE POLICIES
+==================================================
+
+Before implementing a crawler for a source:
+
+Review:
+
+robots.txt
+
+Terms of Service
+
+Rate limits
+
+API availability
+
+
+Whenever an official API is available and suitable, prefer the API.
+
+
+==================================================
+32. SEARCH ENGINE ABSTRACTION
+==================================================
+
+Do not tightly couple the application to Google.
+
+Create:
+
+SearchProvider
+
+
+Possible implementations:
+
+Google-compatible search API
+
+Bing Search API
+
+Brave Search API
+
+Serper
+
+Custom search provider
+
+
+The provider should return:
+
+title
+
+url
+
+snippet
+
+rank
+
+
+==================================================
+33. REDDIT DISCOVERY
+==================================================
+
+Reddit can be useful because Discord invites are often shared in:
+
+subreddits
+
+comments
+
+career communities
+
+company employee communities
+
+
+Search examples:
+
+warehouse discord
+
+retail employees discord
+
+CNA discord
+
+servers discord
+
+restaurant workers discord
+
+
+Where possible, use legitimate public APIs or publicly accessible search mechanisms.
+
+
+==================================================
+34. COMPANY-SPECIFIC SEARCH
+==================================================
+
+Some occupations may be easier to discover through employer communities.
+
+Example employers:
+
+
+RETAIL
+
+Walmart
+
+Target
+
+Costco
+
+Kroger
+
+Best Buy
+
+Home Depot
+
+Lowe's
+
+CVS
+
+Walgreens
+
+
+WAREHOUSE / LOGISTICS
+
+Amazon
+
+UPS
+
+FedEx
+
+DHL
+
+
+RESTAURANT
+
+McDonald's
+
+Starbucks
+
+Chipotle
+
+Domino's
+
+Subway
+
+
+HOTEL
+
+Marriott
+
+Hilton
+
+Hyatt
+
+
+Search patterns:
+
+"Walmart employees" discord
+
+"Amazon warehouse" discord
+
+"Starbucks partners" discord
+
+"FedEx employees" discord
+
+
+Create a company keyword library.
+
+
+==================================================
+35. OCCUPATION TAXONOMY
+==================================================
+
+Group occupations.
+
+
+RETAIL
+
+Retail Sales Associate
+
+Grocery Clerk
+
+Cashier
+
+Stock Clerk
+
+
+LOGISTICS
+
+Warehouse Worker
+
+Material Handler
+
+
+MANUFACTURING
+
+Packaging Worker
+
+Production Worker
+
+
+HEALTHCARE
+
+Nursing Assistant
+
+CNA
+
+Home Health Aide
+
+Caregiver
+
+
+HOSPITALITY
+
+Restaurant Server
+
+Hotel Housekeeping Staff
+
+Parking Attendant
+
+
+Include synonyms for every occupation.
+
+
+==================================================
+36. SEARCH RESULT PIPELINE
+==================================================
+
+The full pipeline should be:
+
+
+STEP 1
+
+Select occupation.
+
+
+STEP 2
+
+Load keywords.
+
+
+STEP 3
+
+Generate search queries.
+
+
+STEP 4
+
+Search external sources.
+
+
+STEP 5
+
+Store raw search results.
+
+
+STEP 6
+
+Fetch public result pages when allowed.
+
+
+STEP 7
+
+Extract Discord invite URLs.
+
+
+STEP 8
+
+Normalize invites.
+
+
+STEP 9
+
+Check existing database.
+
+
+STEP 10
+
+Validate new invites.
+
+
+STEP 11
+
+Extract public metadata.
+
+
+STEP 12
+
+Classify server.
+
+
+STEP 13
+
+Calculate relevance.
+
+
+STEP 14
+
+Detect country/language.
+
+
+STEP 15
+
+Save server.
+
+
+STEP 16
+
+Connect server to discovery sources.
+
+
+STEP 17
+
+Display server in dashboard.
+
+
+==================================================
+37. COST OPTIMIZATION
+==================================================
+
+Do not send every page to AI.
+
+Use a three-stage filter.
+
+
+Stage 1:
+
+Regex / Discord invite detection.
+
+
+Stage 2:
+
+Keyword relevance scoring.
+
+
+Stage 3:
+
+AI classification.
+
+
+Only send likely candidates to AI.
+
+
+Example:
+
+keyword relevance < 30
+
+Do not classify with AI.
+
+
+keyword relevance >= 30
+
+Run AI classification.
+
+
+==================================================
+38. SEARCH HISTORY
+==================================================
+
+Store every search query.
+
+Fields:
+
+query
+
+occupation
+
+provider
+
+time
+
+result count
+
+new server count
+
+
+Avoid executing identical queries too frequently.
+
+
+==================================================
+39. SERVER REVIEW SYSTEM
+==================================================
+
+Administrator should be able to label servers:
+
+Relevant
+
+Maybe
+
+Irrelevant
+
+Blocked
+
+
+Use those labels later to improve scoring.
+
+
+==================================================
+40. EXPORT SYSTEM
+==================================================
+
+Support CSV export.
+
+
+Fields:
+
+Server Name
+
+Discord Invite
+
+Occupation
+
+Industry
+
+Country
+
+Language
+
+Member Count
+
+Relevance Score
+
+Invite Status
+
+Source URL
+
+Discovery Date
+
+
+Support exporting:
+
+All servers
+
+Filtered servers
+
+Selected servers
+
+
+==================================================
+41. SECURITY
+==================================================
+
+Implement:
+
+Secure authentication
+
+Password hashing
+
+CSRF protection where applicable
+
+Rate limiting
+
+API validation
+
+SQL injection protection
+
+XSS protection
+
+Secure cookies
+
+Environment variables
+
+Audit logging
+
+
+Never expose API keys to frontend JavaScript.
+
+
+==================================================
+42. LOGGING
+==================================================
+
+Use structured logs.
+
+
+Example:
+
+timestamp
+
+job_id
+
+worker
+
+source
+
+query
+
+URL
+
+status
+
+duration
+
+error
+
+
+Keep logs for:
+
+Search errors
+
+Crawler errors
+
+Discord validation errors
+
+AI errors
+
+Database errors
+
+
+==================================================
+43. ERROR HANDLING
+==================================================
+
+Discovery jobs must not fail completely because one source fails.
+
+Example:
+
+Google provider fails
+
+The Reddit adapter and other adapters should continue.
+
+
+Every worker should have:
+
+retry_count
+
+max_retries
+
+last_error
+
+next_retry
+
+
+==================================================
+44. MONITORING
+==================================================
+
+Track:
+
+Worker health
+
+Queue size
+
+Failed jobs
+
+Discovery speed
+
+Search API usage
+
+AI API usage
+
+Database size
+
+Invite validation failures
+
+
+==================================================
+45. DEPLOYMENT ARCHITECTURE
+==================================================
+
+Recommended deployment:
+
+Docker Compose
+
+
+Services:
+
+frontend
+
+backend
+
+worker
+
+scheduler
+
+postgres
+
+redis
+
+
+Example architecture:
+
+
+Nginx
+  |
+  +------- Next.js
+  |
+  +------- FastAPI
+              |
+              +------ PostgreSQL
+              |
+              +------ Redis
+                         |
+                         +------ Celery Workers
+
+
+==================================================
+46. DEVELOPMENT ENVIRONMENT
+==================================================
+
+Use Docker for development.
+
+Repository structure:
+
+
+discord-discovery/
+│
+├── frontend/
+│
+│   ├── app/
+│   ├── components/
+│   ├── services/
+│   └── types/
+│
+├── backend/
+│   ├── api/
+│   ├── models/
+│   ├── schemas/
+│   ├── services/
+│   ├── repositories/
+│   └── core/
+│
+├── workers/
+│   ├── discovery/
+│   ├── crawler/
+│   ├── discord/
+│   ├── classification/
+│   └── maintenance/
+│
+├── sources/
+│   ├── base.py
+│   ├── search_engine.py
+│   ├── reddit.py
+│   ├── directories/
+│   └── websites/
+│
+├── classification/
+│   ├── keyword_classifier.py
+│   ├── ai_classifier.py
+│   ├── language_detector.py
+│   └── country_detector.py
+│
+├── migrations/
+│
+├── tests/
+│
+├── docker-compose.yml
+│
+├── .env.example
+│
+└── README.md
+
+
+==================================================
+47. MVP DEVELOPMENT PHASE
+==================================================
+
+Do not try to support every source immediately.
+
+Build the MVP first.
+
+
+MVP REQUIREMENTS:
+
+1. Authentication
+
+2. Occupation management
+
+3. Keyword management
+
+4. Search query generator
+
+5. One search provider
+
+6. Public webpage parser
+
+7. Discord invite extraction
+
+8. Invite normalization
+
+9. Duplicate detection
+
+10. Server database
+
+11. Basic relevance scoring
+
+12. AI classification
+
+13. Server dashboard
+
+14. Filters
+
+15. CSV export
+
+
+==================================================
+48. PHASE 2
+==================================================
+
+Add:
+
+Multiple search providers
+
+Reddit adapter
+
+Discord directory adapters
+
+Automatic scheduled discovery
+
+Country detection
+
+Language detection
+
+Server revalidation
+
+Advanced analytics
+
+Company keyword database
+
+Search optimization
+
+
+==================================================
+49. PHASE 3
+==================================================
+
+Add:
+
+Machine-learning assisted relevance improvement
+
+Automatic keyword expansion
+
+Source performance analytics
+
+Search query optimization
+
+Feedback-based scoring
+
+Advanced duplicate matching
+
+Notifications
+
+Large-scale worker deployment
+
+
+==================================================
+50. PERFORMANCE GOAL
+==================================================
+
+The architecture should eventually support:
+
+100,000+ search results
+
+10,000+ Discord communities
+
+Millions of discovery-source records
+
+Multiple concurrent discovery jobs
+
+
+The system should therefore use:
+
+Database pagination
+
+Indexed database fields
+
+Background workers
+
+Queues
+
+Batch processing
+
+Caching
+
+
+==================================================
+51. IMPORTANT DATABASE INDEXES
+==================================================
+
+Add indexes for:
+
+discord_servers.guild_id
+
+discord_invites.invite_code
+
+discord_servers.relevance_score
+
+discord_servers.country
+
+discord_servers.language
+
+discord_servers.status
+
+server_occupations.occupation_id
+
+search_queries.status
+
+search_results.url
+
+
+==================================================
+52. UI DESIGN GOAL
+==================================================
+
+The dashboard should look like a professional intelligence/research platform.
+
+Prioritize:
+
+High information density
+
+Fast filtering
+
+Clean tables
+
+Clear status badges
+
+Searchable data
+
+Minimal unnecessary animations
+
+
+Primary workflow:
+
+Discover
+→
+Review
+→
+Filter
+→
+Validate
+→
+Export
+
+
+==================================================
+53. DISCOVERY QUALITY GOAL
+==================================================
+
+Do not optimize only for number of Discord links.
+
+Optimize for:
+
+Relevant Discord servers
+
+Valid Discord servers
+
+Occupation-related communities
+
+Correct geographic classification
+
+Low duplicate rate
+
+
+For example:
+
+Finding 5,000 generic Discord servers is not useful.
+
+Finding 500 communities strongly related to warehouse, retail, healthcare, hospitality, and service workers is much more valuable.
+
+
+==================================================
+54. SOURCE PERFORMANCE SCORING
+==================================================
+
+Track source effectiveness.
+
+
+Example:
+
+Source A
+
+Queries: 1,000
+
+Discord links found: 250
+
+Unique servers: 130
+
+Relevant servers: 90
+
+
+Source B
+
+Queries: 1,000
+
+Discord links found: 500
+
+Unique servers: 300
+
+Relevant servers: 10
+
+
+Source A should receive higher priority even though Source B found more Discord links.
+
+
+==================================================
+55. QUERY PERFORMANCE SCORING
+==================================================
+
+Also measure queries.
+
+
+Example:
+
+"warehouse worker discord"
+
+Results:
+40
+
+Discord servers:
+9
+
+Relevant:
+7
+
+
+Score:
+High
+
+
+Example:
+
+"jobs discord"
+
+Results:
+100
+
+Discord servers:
+15
+
+Relevant:
+1
+
+
+Score:
+Low
+
+
+Use query performance to automatically prioritize effective queries.
+
+
+==================================================
+56. FUTURE INTELLIGENCE FEATURES
+==================================================
+
+The architecture should make these future features possible:
+
+Search trend detection
+
+Community growth tracking
+
+Occupation popularity analysis
+
+Industry distribution
+
+Geographic concentration
+
+Server-size tracking
+
+New-server alerts
+
+Expired-invite alerts
+
+Keyword effectiveness
+
+Source effectiveness
+
+Discovery recommendations
+
+
+==================================================
+57. IMPORTANT DEVELOPMENT RULE
+==================================================
+
+Build the application using modular interfaces.
+
+Do NOT write one giant crawler.
+
+Sources will frequently:
+
+change
+
+disappear
+
+introduce rate limits
+
+change HTML structure
+
+block requests
+
+
+Therefore every source integration must be replaceable independently.
+
+
+==================================================
+58. TESTING REQUIREMENTS
+==================================================
+
+Create:
+
+Unit tests
+
+Integration tests
+
+Worker tests
+
+API tests
+
+
+Important test cases:
+
+Discord invite extraction
+
+Invite normalization
+
+Duplicate detection
+
+Keyword scoring
+
+AI JSON parsing
+
+Search query generation
+
+Country detection
+
+Language detection
+
+Pagination
+
+Export
+
+
+==================================================
+59. FINAL PRODUCT DEFINITION
+==================================================
+
+The finished product should function as a:
+
+"Discord Community Search Engine for Workforce Research."
+
+
+Instead of manually searching:
+
+Google
+Reddit
+Discord directories
+forums
+community websites
+
+the user should be able to define a target such as:
+
+Occupation:
+Warehouse Worker
+
+Country:
+United States
+
+Language:
+English
+
+
+and the system should automatically:
+
+generate search queries
+
+search public sources
+
+discover Discord links
+
+validate them
+
+remove duplicates
+
+classify the communities
+
+rank them by relevance
+
+store them
+
+and display them in one centralized dashboard.
+
+
+==================================================
+60. INSTRUCTION TO CLAUDE
+==================================================
+
+Build this project incrementally.
+
+Do not generate the entire application as one huge implementation.
+
+Start with:
+
+1. Repository architecture
+2. Docker environment
+3. PostgreSQL schema
+4. Backend foundation
+5. Authentication
+6. Occupation/keyword models
+7. Query generator
+8. Search provider interface
+9. First discovery provider
+10. Discord URL extractor
+11. Deduplication
+12. Server dashboard
+13. AI classification
+14. Background workers
+15. Scheduled discovery
+
+For every phase:
+
+- Implement production-quality code.
+- Keep modules small.
+- Use strong typing.
+- Add error handling.
+- Add logging.
+- Add database migrations.
+- Add tests.
+- Update README.
+- Do not hardcode credentials.
+- Put configuration in environment variables.
+- Do not remove previously implemented functionality when adding new features.
+- Verify that the project builds successfully after every major phase.
