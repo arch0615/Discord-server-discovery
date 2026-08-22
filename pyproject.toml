@@ -16,6 +16,8 @@ dependencies = [
     "argon2-cffi>=25.1",
     "email-validator>=2.3",
     "httpx>=0.28",
+    "beautifulsoup4>=4.14",
+    "lxml>=6.0",
 ]
 
 [dependency-groups]

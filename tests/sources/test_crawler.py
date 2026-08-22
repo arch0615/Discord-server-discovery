@@ -103,9 +103,7 @@ async def test_a_missing_robots_txt_means_allowed() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/robots.txt":
             return httpx.Response(404)
-        return httpx.Response(
-            200, text=PAGE_HTML, headers={"content-type": "text/html"}
-        )
+        return httpx.Response(200, text=PAGE_HTML, headers={"content-type": "text/html"})
 
     fetcher = _fetcher(handler)
     result = await fetcher.fetch("https://example.test/page")
@@ -148,9 +146,7 @@ async def test_robots_is_fetched_once_per_origin() -> None:
         if request.url.path == "/robots.txt":
             robots_calls += 1
             return httpx.Response(200, text=ROBOTS_ALLOW_ALL)
-        return httpx.Response(
-            200, text=PAGE_HTML, headers={"content-type": "text/html"}
-        )
+        return httpx.Response(200, text=PAGE_HTML, headers={"content-type": "text/html"})
 
     fetcher = _fetcher(handler)
     for index in range(5):
@@ -163,12 +159,8 @@ async def test_each_origin_gets_its_own_rules() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/robots.txt":
             allowed = request.url.host == "open.test"
-            return httpx.Response(
-                200, text=ROBOTS_ALLOW_ALL if allowed else ROBOTS_DENY_ALL
-            )
-        return httpx.Response(
-            200, text=PAGE_HTML, headers={"content-type": "text/html"}
-        )
+            return httpx.Response(200, text=ROBOTS_ALLOW_ALL if allowed else ROBOTS_DENY_ALL)
+        return httpx.Response(200, text=PAGE_HTML, headers={"content-type": "text/html"})
 
     fetcher = _fetcher(handler)
 
@@ -267,9 +259,7 @@ async def test_a_redirect_to_a_private_host_is_refused() -> None:
         if request.url.path == "/robots.txt":
             return httpx.Response(200, text=ROBOTS_ALLOW_ALL)
         if request.url.host == "example.test":
-            return httpx.Response(
-                302, headers={"location": "http://169.254.169.254/meta"}
-            )
+            return httpx.Response(302, headers={"location": "http://169.254.169.254/meta"})
         return httpx.Response(200, text=PAGE_HTML)
 
     fetcher = _fetcher(handler)
@@ -322,9 +312,7 @@ async def test_an_oversized_page_is_discarded() -> None:
 
 
 async def test_an_http_error_is_reported_not_raised() -> None:
-    fetcher = _fetcher(
-        _site(ROBOTS_ALLOW_ALL, {"/missing": httpx.Response(404)})
-    )
+    fetcher = _fetcher(_site(ROBOTS_ALLOW_ALL, {"/missing": httpx.Response(404)}))
 
     result = await fetcher.fetch("https://example.test/missing")
 
@@ -351,9 +339,7 @@ async def test_the_final_url_is_recorded_after_redirects() -> None:
             return httpx.Response(200, text=ROBOTS_ALLOW_ALL)
         if request.url.path == "/old":
             return httpx.Response(301, headers={"location": "https://example.test/new"})
-        return httpx.Response(
-            200, text=PAGE_HTML, headers={"content-type": "text/html"}
-        )
+        return httpx.Response(200, text=PAGE_HTML, headers={"content-type": "text/html"})
 
     fetcher = _fetcher(handler)
     result = await fetcher.fetch("https://example.test/old")
@@ -369,9 +355,7 @@ async def test_the_crawler_identifies_itself_on_every_request() -> None:
         agents.append(request.headers.get("User-Agent"))
         if request.url.path == "/robots.txt":
             return httpx.Response(200, text=ROBOTS_ALLOW_ALL)
-        return httpx.Response(
-            200, text=PAGE_HTML, headers={"content-type": "text/html"}
-        )
+        return httpx.Response(200, text=PAGE_HTML, headers={"content-type": "text/html"})
 
     fetcher = _fetcher(handler)
     await fetcher.fetch("https://example.test/page")
