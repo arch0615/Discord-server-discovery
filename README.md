@@ -208,6 +208,8 @@ Useful endpoints:
 | `GET/POST /api/keywords` | List (filtered, paginated) and add keywords |
 | `POST /api/keywords/bulk` | Paste many keywords at once |
 | `PATCH/DELETE /api/keywords/{id}` | Update or remove a keyword |
+| `GET /api/queries` | Stored queries ranked by measured effectiveness |
+| `GET /api/queries/preview` | Dry-run generation — see what a job would search |
 | `/docs` | Interactive OpenAPI docs (disabled in production) |
 
 Worker instructions are added as those phases land.
