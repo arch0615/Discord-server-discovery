@@ -411,8 +411,10 @@ async def test_geography_is_only_taken_from_a_positive_verdict(
         server, occupation=occupation
     )
 
-    assert server.country is None
-    assert server.language is None
+    # The model's answers are discarded. Deterministic detection may still fill
+    # these fields from the text, which is a different and defensible source.
+    assert server.country != "Narnia"
+    assert server.language != "Klingon"
 
 
 # ---------------------------------------------------------------------------
@@ -500,3 +502,59 @@ async def test_the_whole_history_can_be_rescored_without_calling_anything(
     assert server.relevance_score == before
     # Nothing was re-classified: the inputs were already stored.
     assert len(classifier.requests) == calls_before
+
+
+async def test_detection_fills_language_when_the_ai_was_skipped(
+    db_session: AsyncSession,
+) -> None:
+    """For a candidate below the gate this is the only chance the field has."""
+    server, occupation = await _setup(
+        db_session,
+        name="Club de Anime",
+        description=(
+            "Comunidad para aficionados al anime y al manga. Hablamos de series "
+            "y peliculas todos los dias."
+        ),
+    )
+
+    outcome = await _service(db_session, _StubClassifier(_relevant())).classify_server(
+        server, occupation=occupation
+    )
+
+    assert outcome.used_ai is False
+    assert server.language == "Spanish"
+
+
+async def test_detection_does_not_overwrite_the_models_answer(
+    db_session: AsyncSession,
+) -> None:
+    server, occupation = await _setup(
+        db_session,
+        name="Amazon Warehouse Workers",
+        description="Community for Amazon employees. Talk about shifts.",
+    )
+
+    await _service(db_session, _StubClassifier(_relevant())).classify_server(
+        server, occupation=occupation
+    )
+
+    assert server.country == "United States"
+    assert server.language == "English"
+
+
+async def test_a_searched_country_alone_does_not_label_the_community(
+    db_session: AsyncSession,
+) -> None:
+    """A discovery run targeting the United States must not report that every
+    community it found is American."""
+    server, occupation = await _setup(
+        db_session,
+        name="Anime Club",
+        description="Anime and manga fandom community for fans of the genre.",
+    )
+
+    await _service(db_session, _StubClassifier(_relevant())).classify_server(
+        server, occupation=occupation, target_country="United States"
+    )
+
+    assert server.country is None

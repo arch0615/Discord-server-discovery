@@ -28,7 +28,13 @@ from classification.ai.base import (
     Relevance,
 )
 from classification.ai.errors import ClassifierError
-from classification.keyword_scorer import KeywordScore, score_candidate, terms_from_keywords
+from classification.geography import infer_country
+from classification.keyword_scorer import (
+    KeywordScore,
+    score_candidate,
+    terms_from_keywords,
+)
+from classification.language import detect_language
 from classification.scoring import derive_relevance_score
 
 logger = get_logger(__name__)
@@ -92,6 +98,7 @@ class ClassificationService:
         page_title: str | None = None,
         page_snippet: str | None = None,
         context: str | None = None,
+        target_country: str | None = None,
     ) -> ClassificationOutcome:
         """Score, classify, and record one community.
 
@@ -133,6 +140,7 @@ class ClassificationService:
                 context=context,
                 query=query,
                 target_occupation=occupation.name if occupation else None,
+                target_country=target_country,
                 member_count=server.member_count,
             )
             try:
@@ -165,7 +173,14 @@ class ClassificationService:
             relevance_score=relevance_score,
             ai_skipped_reason=skipped_reason,
         )
-        await self._persist(server, outcome, occupation=occupation)
+        await self._persist(
+            server,
+            outcome,
+            occupation=occupation,
+            page_title=page_title,
+            context=context,
+            target_country=target_country,
+        )
         return outcome
 
     async def _persist(
@@ -174,6 +189,9 @@ class ClassificationService:
         outcome: ClassificationOutcome,
         *,
         occupation: Occupation | None,
+        page_title: str | None = None,
+        context: str | None = None,
+        target_country: str | None = None,
     ) -> None:
         """Record the pass and update the community's current scores."""
         verdict = outcome.verdict
@@ -214,6 +232,27 @@ class ClassificationService:
             if verdict.language and not server.language:
                 server.language = verdict.language
                 server.language_confidence = verdict.confidence
+
+        # Deterministic detection fills what the model did not supply — for a
+        # candidate below the AI gate, this is the only chance either field has
+        # of being populated at all.
+        if server.language is None:
+            detected = detect_language(server.name, server.description, context)
+            if detected.detected:
+                server.language = detected.language
+                server.language_confidence = detected.confidence
+
+        if server.country is None:
+            geography = infer_country(
+                server.name,
+                server.description,
+                page_title,
+                context,
+                query_country=target_country,
+            )
+            if geography.inferred:
+                server.country = geography.country
+                server.country_confidence = geography.confidence
 
         if occupation is not None and verdict.is_positive:
             await self._link_occupation(server, occupation, verdict.confidence)
