@@ -20,6 +20,7 @@ from backend.core.config import Settings, get_settings
 from backend.core.database import dispose_engine
 from backend.core.errors import register_exception_handlers
 from backend.core.logging import configure_logging, get_logger
+from backend.core.redis import close_client
 
 logger = get_logger(__name__)
 
@@ -28,9 +29,8 @@ logger = get_logger(__name__)
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     """Start-up and shut-down.
 
-    The database pool is created lazily on first use and disposed here, so a
-    shut-down never leaves connections open. Redis and HTTP clients join this
-    sequence as their phases land.
+    The database and Redis pools are created lazily on first use and disposed
+    here, so a shut-down never leaves connections open.
     """
     settings: Settings = get_settings()
     configure_logging(settings)
@@ -47,6 +47,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
 
     logger.info("Shutting down application")
     await dispose_engine()
+    await close_client()
 
 
 def create_app() -> FastAPI:

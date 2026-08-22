@@ -6,6 +6,7 @@ import pytest
 from httpx import AsyncClient
 
 from backend.core.database import DatabaseHealth
+from backend.core.redis import RedisHealth
 
 
 @pytest.fixture
@@ -16,6 +17,28 @@ def reachable_database(monkeypatch: pytest.MonkeyPatch) -> None:
         return DatabaseHealth(reachable=True, latency_ms=1.23)
 
     monkeypatch.setattr("backend.api.routes.health.check_database_health", _healthy)
+
+
+@pytest.fixture(autouse=True)
+def reachable_redis(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Redis answers unless a test says otherwise.
+
+    Autouse because readiness now reports it, and every test that is not
+    specifically about Redis should not depend on one being installed.
+    """
+
+    async def _healthy(client: object | None = None) -> RedisHealth:
+        return RedisHealth(reachable=True, latency_ms=0.5)
+
+    monkeypatch.setattr("backend.api.routes.health.check_redis_health", _healthy)
+
+
+@pytest.fixture
+def unreachable_redis(monkeypatch: pytest.MonkeyPatch) -> None:
+    async def _down(client: object | None = None) -> RedisHealth:
+        return RedisHealth(reachable=False, error="ConnectionError")
+
+    monkeypatch.setattr("backend.api.routes.health.check_redis_health", _down)
 
 
 @pytest.fixture
@@ -57,8 +80,8 @@ async def test_readiness_is_healthy_when_components_answer(
     assert response.status_code == 200
     body = response.json()
     assert body["status"] == "healthy"
-    assert {c["name"] for c in body["components"]} == {"postgresql"}
-    assert body["components"][0]["status"] == "healthy"
+    assert {c["name"] for c in body["components"]} == {"postgresql", "redis"}
+    assert all(c["status"] == "healthy" for c in body["components"])
 
 
 async def test_readiness_reports_503_when_a_component_is_unavailable(
@@ -87,3 +110,14 @@ async def test_response_time_header_is_present(client: AsyncClient) -> None:
 
     assert "X-Response-Time-Ms" in response.headers
     assert float(response.headers["X-Response-Time-Ms"]) >= 0
+
+
+async def test_readiness_reports_503_when_redis_is_unavailable(
+    client: AsyncClient, reachable_database: None, unreachable_redis: None
+) -> None:
+    """Every dependency is reported, not only the database."""
+    response = await client.get("/api/health/ready")
+
+    assert response.status_code == 503
+    component = next(c for c in response.json()["components"] if c["name"] == "redis")
+    assert component["status"] == "unavailable"

@@ -168,6 +168,18 @@ uv run python scripts/create_user.py --email you@example.com --role admin
 The password is prompted for rather than passed as an argument, so it never
 lands in shell history.
 
+### Redis
+
+Required for the worker queue, and for quotas and rate limits that must hold
+across processes rather than per process:
+
+```bash
+sudo apt install redis-server      # or: docker run -p 6379:6379 redis:7
+```
+
+Point `REDIS_URL` at it. Without Redis the API still starts and readiness
+reports it unavailable; background workers cannot run.
+
 ### Running the backend
 
 ```bash

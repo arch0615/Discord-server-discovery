@@ -16,6 +16,7 @@ from pydantic import BaseModel, Field
 from backend import __version__
 from backend.core.config import Settings, get_settings
 from backend.core.database import check_database_health
+from backend.core.redis import check_redis_health
 
 router = APIRouter(tags=["health"])
 
@@ -86,6 +87,17 @@ async def readiness(response: Response) -> ReadinessResponse:
                 f"{database.latency_ms} ms"
                 if database.reachable
                 else f"unreachable ({database.error})"
+            ),
+        )
+    )
+
+    cache = await check_redis_health()
+    components.append(
+        ComponentHealth(
+            name="redis",
+            status="healthy" if cache.reachable else "unavailable",
+            detail=(
+                f"{cache.latency_ms} ms" if cache.reachable else f"unreachable ({cache.error})"
             ),
         )
     )

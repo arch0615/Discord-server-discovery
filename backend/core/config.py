@@ -105,6 +105,18 @@ class Settings(BaseSettings):
     # an afternoon (use case UC-93). Zero disables the check.
     search_daily_request_limit: int = 1000
 
+    # ---------- Redis ----------
+    redis_host: str = "localhost"
+    redis_port: int = 6379
+    redis_db: int = 0
+    redis_password: str = ""
+    redis_url: str = ""
+    redis_max_connections: int = 20
+    redis_socket_timeout_seconds: int = 5
+    # Default lifetime for cached values. Short: this cache exists to avoid
+    # repeating work within a job, not to serve stale answers for hours.
+    cache_default_ttl_seconds: int = 300
+
     # ---------- AI classification ----------
     ai_provider: str = "anthropic"
     anthropic_api_key: str = ""
@@ -221,6 +233,21 @@ class Settings(BaseSettings):
             f"postgresql+asyncpg://{user}:{password}"
             f"@{self.postgres_host}:{self.postgres_port}/{self.postgres_db}"
         )
+
+    @property
+    def redis_dsn(self) -> str:
+        """Redis connection URL.
+
+        REDIS_URL wins when set, so a managed instance can supply a single
+        string. Otherwise one is assembled, with the password percent-encoded —
+        an unescaped character in a password silently corrupts the URL exactly
+        as it does for PostgreSQL.
+        """
+        if self.redis_url:
+            return self.redis_url
+
+        auth = f":{quote_plus(self.redis_password)}@" if self.redis_password else ""
+        return f"redis://{auth}{self.redis_host}:{self.redis_port}/{self.redis_db}"
 
     @property
     def cors_origins(self) -> list[str]:
