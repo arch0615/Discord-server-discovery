@@ -9,10 +9,11 @@ alongside ``.env.example``.
 from __future__ import annotations
 
 import functools
+import secrets
 from typing import Literal
 from urllib.parse import quote_plus
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 Environment = Literal["development", "staging", "production"]
@@ -61,10 +62,63 @@ class Settings(BaseSettings):
     db_pool_recycle_seconds: int = 1800
     db_echo_sql: bool = False
 
+    # ---------- Authentication ----------
+    jwt_secret_key: str = ""
+    jwt_algorithm: str = "HS256"
+    jwt_access_token_ttl_minutes: int = 60
+    jwt_refresh_token_ttl_days: int = 14
+
+    auth_cookie_name: str = "wfi_session"
+    # Must be true wherever the site is served over HTTPS. Left false by
+    # default so local development over http still works.
+    auth_cookie_secure: bool = False
+    auth_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+
     # ---------- Observability ----------
     log_level: str = "INFO"
     log_format: LogFormat = "console"
     sentry_dsn: str = ""
+
+    @model_validator(mode="after")
+    def _ensure_signing_key(self) -> Settings:
+        """Guarantee a usable signing key, or refuse to start.
+
+        Outside production, an unset key is filled in with a random one so a
+        fresh checkout works without configuration. The trade-off is stated
+        rather than hidden: the key changes on every restart, so sessions do
+        not survive one. Without this, an empty key surfaces as an opaque 500
+        at the first login attempt.
+        """
+        if not self.is_production and not self.jwt_secret_key:
+            object.__setattr__(self, "jwt_secret_key", secrets.token_hex(32))
+        return self
+
+    @model_validator(mode="after")
+    def _require_a_real_jwt_secret_in_production(self) -> Settings:
+        """Refuse to start in production without a proper signing key.
+
+        A placeholder or short secret means every session token in the
+        deployment is forgeable. Failing at start-up is the only safe response;
+        the alternative is a service that looks healthy and authenticates
+        anyone.
+        """
+        if not self.is_production:
+            return self
+
+        placeholder = "generate-a-32-byte-hex-secret-do-not-use-this-value"
+        if not self.jwt_secret_key or self.jwt_secret_key == placeholder:
+            msg = (
+                "JWT_SECRET_KEY must be set in production. "
+                "Generate one with: openssl rand -hex 32"
+            )
+            raise ValueError(msg)
+        if len(self.jwt_secret_key) < 32:
+            msg = "JWT_SECRET_KEY must be at least 32 characters in production."
+            raise ValueError(msg)
+        if not self.auth_cookie_secure:
+            msg = "AUTH_COOKIE_SECURE must be true in production."
+            raise ValueError(msg)
+        return self
 
     @field_validator("log_level")
     @classmethod

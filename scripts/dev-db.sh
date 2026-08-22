@@ -27,6 +27,9 @@ PGUSER="${PGUSER:-discovery}"
 PGPASSWORD_DEV="${PGPASSWORD_DEV:-devpassword}"
 DB_NAME="${DB_NAME:-discord_discovery}"
 DB_NAME_TEST="${DB_NAME_TEST:-discord_discovery_test}"
+# Migration tests drop and recreate the schema, so they need a database of
+# their own rather than sharing one with the model tests.
+DB_NAME_MIGRATIONS="${DB_NAME_MIGRATIONS:-discord_discovery_migrations}"
 SOCKET_DIR="${SOCKET_DIR:-/tmp}"
 
 # Locate the PostgreSQL binaries; they are not on PATH on Debian/Ubuntu.
@@ -55,6 +58,7 @@ case "${1:-}" in
     pg -d postgres -c "ALTER ROLE $PGUSER WITH PASSWORD '$PGPASSWORD_DEV';"
     createdb -h "$SOCKET_DIR" -p "$PGPORT" -U "$PGUSER" "$DB_NAME"
     createdb -h "$SOCKET_DIR" -p "$PGPORT" -U "$PGUSER" "$DB_NAME_TEST"
+    createdb -h "$SOCKET_DIR" -p "$PGPORT" -U "$PGUSER" "$DB_NAME_MIGRATIONS"
     echo
     echo "Ready. Add to your .env:"
     echo "  DATABASE_URL=postgresql+asyncpg://$PGUSER:$PGPASSWORD_DEV@localhost:$PGPORT/$DB_NAME"

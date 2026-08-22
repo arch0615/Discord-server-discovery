@@ -156,6 +156,18 @@ DATABASE_URL=postgresql+asyncpg://discovery:devpassword@localhost:55432/discord_
 In production, set `DATABASE_URL` to a managed or containerised PostgreSQL and
 this script is not involved.
 
+### First account
+
+There is no public sign-up — accounts exist only because an administrator made
+one:
+
+```bash
+uv run python scripts/create_user.py --email you@example.com --role admin
+```
+
+The password is prompted for rather than passed as an argument, so it never
+lands in shell history.
+
 ### Running the backend
 
 ```bash
@@ -173,6 +185,7 @@ uv run uvicorn backend.main:app --reload       # http://localhost:8000
 | `uv run alembic upgrade head` | Apply migrations |
 | `uv run alembic downgrade -1` | Roll back one migration |
 | `uv run alembic revision --autogenerate -m "..."` | Generate a migration from model changes |
+| `uv run python scripts/create_user.py --email you@example.com` | Create an operator account |
 
 Migrations resolve their target database in this order: a URL set explicitly on
 the Alembic config, then `ALEMBIC_DATABASE_URL`, then the application settings —
@@ -185,6 +198,10 @@ Useful endpoints:
 |----------|---------|
 | `GET /api/health` | Liveness — touches nothing external |
 | `GET /api/health/ready` | Readiness — per-dependency state, 503 when unavailable |
+| `POST /api/auth/login` | Sign in; sets httpOnly session cookies |
+| `POST /api/auth/logout` | Clear the session |
+| `GET /api/auth/me` | The signed-in account |
+| `POST /api/auth/refresh` | Roll the session forward |
 | `/docs` | Interactive OpenAPI docs (disabled in production) |
 
 Worker instructions are added as those phases land.

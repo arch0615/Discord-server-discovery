@@ -20,12 +20,15 @@ from backend.models import Base
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
-# Alembic's comparison API is synchronous, so these run over psycopg with a URL
-# derived from the async one the application uses.
+# These tests drop and recreate the whole schema, so they must not share a
+# database with the model tests — otherwise whichever runs second finds no
+# tables. They get their own, and Alembic's comparison API is synchronous, so
+# the URL uses psycopg rather than asyncpg.
 SYNC_TEST_URL = os.environ.get(
-    "TEST_DATABASE_URL",
-    "postgresql+asyncpg://discovery:devpassword@localhost:55432/discord_discovery_test",
-).replace("+asyncpg", "+psycopg")
+    "MIGRATION_TEST_DATABASE_URL",
+    "postgresql+psycopg://discovery:devpassword@localhost:55432/"
+    "discord_discovery_migrations",
+)
 
 
 def _skip_alembic_bookkeeping(
