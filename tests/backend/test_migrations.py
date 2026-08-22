@@ -26,8 +26,7 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # the URL uses psycopg rather than asyncpg.
 SYNC_TEST_URL = os.environ.get(
     "MIGRATION_TEST_DATABASE_URL",
-    "postgresql+psycopg://discovery:devpassword@localhost:55432/"
-    "discord_discovery_migrations",
+    "postgresql+psycopg://discovery:devpassword@localhost:55432/discord_discovery_migrations",
 )
 
 

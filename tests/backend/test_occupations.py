@@ -107,9 +107,7 @@ async def test_renaming_onto_an_existing_name_is_rejected(
     admin_client: AsyncClient,
 ) -> None:
     first = (await admin_client.post("/api/occupations", json=CREATE)).json()
-    await admin_client.post(
-        "/api/occupations", json={**CREATE, "name": "Picker"}
-    )
+    await admin_client.post("/api/occupations", json={**CREATE, "name": "Picker"})
 
     clash = await admin_client.patch(
         f"/api/occupations/{first['id']}", json={"name": "Picker"}
@@ -136,17 +134,13 @@ async def test_unknown_occupation_returns_404(admin_client: AsyncClient) -> None
 
 
 async def test_unknown_field_in_payload_is_rejected(admin_client: AsyncClient) -> None:
-    response = await admin_client.post(
-        "/api/occupations", json={**CREATE, "catgory": "typo"}
-    )
+    response = await admin_client.post("/api/occupations", json={**CREATE, "catgory": "typo"})
 
     assert response.status_code == 422
 
 
 async def test_blank_name_is_rejected(admin_client: AsyncClient) -> None:
-    response = await admin_client.post(
-        "/api/occupations", json={**CREATE, "name": "   "}
-    )
+    response = await admin_client.post("/api/occupations", json={**CREATE, "name": "   "})
 
     assert response.status_code == 422
 
@@ -247,9 +241,7 @@ async def test_list_reports_keyword_and_server_aggregates(
     db_session.add(server)
     await db_session.flush()
     db_session.add(
-        ServerOccupation(
-            server_id=server.id, occupation_id=created["id"], confidence=0.9
-        )
+        ServerOccupation(server_id=server.id, occupation_id=created["id"], confidence=0.9)
     )
     await db_session.flush()
 

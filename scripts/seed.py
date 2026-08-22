@@ -14,14 +14,16 @@ from __future__ import annotations
 import asyncio
 
 from backend.core.database import dispose_engine, session_scope
-from backend.services.seed import seed_occupations
+from backend.services.seed import seed_keywords, seed_occupations
 
 
 async def main() -> int:
     async with session_scope() as session:
-        created, skipped = await seed_occupations(session)
+        occ_created, occ_skipped = await seed_occupations(session)
+        kw_created, kw_skipped = await seed_keywords(session)
 
-    print(f"Occupations: {created} created, {skipped} already present.")
+    print(f"Occupations: {occ_created} created, {occ_skipped} already present.")
+    print(f"Keywords:    {kw_created} created, {kw_skipped} already present.")
     await dispose_engine()
     return 0
 

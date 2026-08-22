@@ -113,9 +113,7 @@ class OccupationService:
         if "name" in changes and changes["name"] != occupation.name:
             existing = await self.repo.get_by_name(changes["name"])
             if existing is not None and existing.id != occupation.id:
-                raise ConflictError(
-                    f"An occupation named {changes['name']!r} already exists."
-                )
+                raise ConflictError(f"An occupation named {changes['name']!r} already exists.")
 
         for field, value in changes.items():
             setattr(occupation, field, value)

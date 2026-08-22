@@ -205,6 +205,9 @@ Useful endpoints:
 | `POST /api/auth/refresh` | Roll the session forward |
 | `GET/POST /api/occupations` | List and create discovery targets |
 | `PATCH/DELETE /api/occupations/{id}` | Update, deactivate, or remove one |
+| `GET/POST /api/keywords` | List (filtered, paginated) and add keywords |
+| `POST /api/keywords/bulk` | Paste many keywords at once |
+| `PATCH/DELETE /api/keywords/{id}` | Update or remove a keyword |
 | `/docs` | Interactive OpenAPI docs (disabled in production) |
 
 Worker instructions are added as those phases land.
