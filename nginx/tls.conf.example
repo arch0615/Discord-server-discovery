@@ -1,0 +1,40 @@
+# TLS, for a deployment with certificates.
+#
+# Not enabled by default: the compose stack has no certificates, and shipping a
+# configuration that fails to start without files nobody has is worse than
+# shipping one that works over HTTP behind whatever terminates TLS in front of
+# it. Copy this into the server block in nginx.conf when terminating here.
+
+listen 443 ssl;
+http2 on;
+
+ssl_certificate     /etc/nginx/certs/fullchain.pem;
+ssl_certificate_key /etc/nginx/certs/privkey.pem;
+
+# TLS 1.2 and 1.3 only. 1.0 and 1.1 are deprecated and their ciphers are broken.
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_prefer_server_ciphers off;
+ssl_ciphers ECDHE-ECDSA-AES128-GCM-SHA256:ECDHE-RSA-AES128-GCM-SHA256:ECDHE-ECDSA-AES256-GCM-SHA384:ECDHE-RSA-AES256-GCM-SHA384:ECDHE-ECDSA-CHACHA20-POLY1305:ECDHE-RSA-CHACHA20-POLY1305;
+
+ssl_session_cache shared:SSL:10m;
+ssl_session_timeout 1d;
+ssl_session_tickets off;
+
+# OCSP stapling, so a client does not have to ask the CA itself.
+ssl_stapling on;
+ssl_stapling_verify on;
+
+# Two years, and only once TLS is known to work: a browser that has seen this
+# header will refuse plain HTTP for that long, and there is no way to withdraw
+# it early.
+add_header Strict-Transport-Security "max-age=63072000; includeSubDomains" always;
+
+# And the redirect, in its own server block:
+#
+#   server {
+#       listen 80;
+#       server_name ${SERVER_NAME};
+#       # ACME challenges must stay reachable over HTTP or renewal fails.
+#       location /.well-known/acme-challenge/ { root /var/www/certbot; }
+#       location / { return 301 https://$host$request_uri; }
+#   }

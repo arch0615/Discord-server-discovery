@@ -1,0 +1,146 @@
+# Production topology.
+#
+# Layered over docker-compose.yml:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+#
+# Three differences from the development stack, all of them deliberate:
+#
+# 1. **Only Nginx is published.** PostgreSQL, Redis, the API and the frontend
+#    lose their host port bindings and are reachable only on the internal
+#    network. A database published on 5432 with a default password is how a
+#    development convenience becomes an incident.
+#
+# 2. **The frontend is built for a same-origin API.** NEXT_PUBLIC_API_BASE_URL
+#    becomes the path /api rather than an absolute URL, which is what makes the
+#    httpOnly session cookie work: the browser sends it because the API is the
+#    same site, not because of any CORS configuration.
+#
+# 3. **Nothing has a default password.** Every secret is required here and the
+#    stack refuses to start without it, rather than falling back to the value
+#    in the development file.
+
+services:
+  postgres:
+    # Not published. Reach it with `docker compose exec postgres psql`.
+    ports: !override []
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?set POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER:?set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD}
+    # A restart policy that survives a host reboot, unlike unless-stopped.
+    restart: always
+
+  redis:
+    ports: !override []
+    restart: always
+    command: >
+      redis-server
+      --maxmemory ${REDIS_MAXMEMORY:-512mb}
+      --maxmemory-policy allkeys-lru
+      --save ""
+      --appendonly no
+      --requirepass ${REDIS_PASSWORD:?set REDIS_PASSWORD}
+
+  migrate:
+    environment:
+      APP_ENV: production
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY}
+
+  api:
+    # Not published: Nginx is the only way in.
+    ports: !override []
+    restart: always
+    environment:
+      APP_ENV: production
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      # Refused at start-up if unset or short. A signing key that changes on
+      # restart logs every operator out; one that is guessable is worse.
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?set JWT_SECRET_KEY}
+      # Same-origin behind the proxy, so the cookie can be strict.
+      AUTH_COOKIE_SECURE: "true"
+      AUTH_COOKIE_SAMESITE: strict
+      # CORS is empty on purpose: with the API on the same origin as the
+      # frontend, a cross-origin allowance would only widen what can reach it.
+      BACKEND_CORS_ORIGINS: ""
+    deploy:
+      resources:
+        limits:
+          memory: 1g
+
+  worker:
+    restart: always
+    environment:
+      APP_ENV: production
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+
+  validator:
+    restart: always
+    environment:
+      APP_ENV: production
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+
+  directories:
+    restart: always
+    environment:
+      APP_ENV: production
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+    deploy:
+      resources:
+        limits:
+          # A browser is memory-hungry and this container holds one.
+          memory: 2g
+
+  beat:
+    restart: always
+    environment:
+      APP_ENV: production
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY}
+
+  frontend:
+    ports: !override []
+    restart: always
+    build:
+      args:
+        # The path, not a URL. This is what puts the API on the same origin as
+        # the pages, and it is baked into the bundle at build time — changing
+        # it later means rebuilding the image, not restarting the container.
+        NEXT_PUBLIC_API_BASE_URL: /api
+        NEXT_PUBLIC_ENVIRONMENT: production
+        NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: always
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      # Uncomment with nginx/tls.conf.example when terminating TLS here.
+      # - "443:443"
+    environment:
+      # Substituted into the template at start-up. Requests arriving on any
+      # other hostname are closed without a response.
+      SERVER_NAME: ${SERVER_NAME:?set SERVER_NAME to the hostname this serves}
+    volumes:
+      # templates/ is processed by the image's entrypoint; snippets/ is
+      # included by the result and must not be, which is why it is mounted
+      # somewhere conf.d does not reach.
+      - ./nginx/templates:/etc/nginx/templates:ro
+      - ./nginx/snippets:/etc/nginx/snippets:ro
+      # - ./nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      - api
+      - frontend
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3

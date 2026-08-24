@@ -1,0 +1,172 @@
+# Reverse proxy for the production stack.
+#
+#   Internet → Nginx ├── /      → Next.js
+#                    └── /api/  → FastAPI
+#
+# The path split is not a routing convenience. Authentication uses an httpOnly
+# cookie, which the browser only sends to the same site — so the frontend and
+# the API have to answer on one origin. Splitting them across two hostnames
+# would mean either a bearer token held in JavaScript, where an XSS can read
+# it, or third-party cookies, which browsers are removing
+# (docs/CONVENTIONS.md section 10).
+#
+# This is a template, not a finished config: the official nginx image runs
+# envsubst over /etc/nginx/templates/*.template at start-up and writes the
+# result into conf.d. Only ${SERVER_NAME} is substituted — envsubst replaces
+# names it finds in the environment, and nginx's own $host, $remote_addr and
+# the rest are not environment variables.
+#
+# Everything below sits inside the image's own `http` block.
+
+# The request id is generated here when a client did not supply one, and passed
+# through to the API, which adopts it rather than replacing it. One id then
+# covers the proxy log and every application line for that request.
+map $http_x_request_id $request_id_final {
+    default $http_x_request_id;
+    ""      $request_id;
+}
+
+log_format json escape=json
+    '{'
+    '"timestamp":"$time_iso8601",'
+    '"request_id":"$request_id_final",'
+    '"method":"$request_method",'
+    '"path":"$uri",'
+    '"status":$status,'
+    '"duration_ms":$request_time,'
+    '"upstream_ms":"$upstream_response_time",'
+    '"bytes":$body_bytes_sent,'
+    '"referer":"$http_referer",'
+    '"user_agent":"$http_user_agent"'
+    '}';
+
+server_tokens off;
+
+# Long enough for a real client on a slow connection, short enough that an idle
+# socket is not held open indefinitely.
+client_body_timeout 15s;
+client_header_timeout 15s;
+
+# No endpoint here accepts an upload. A small cap turns an attempt to exhaust
+# memory with a large body into a 413.
+client_max_body_size 2m;
+
+gzip on;
+gzip_vary on;
+gzip_min_length 1024;
+gzip_proxied any;
+gzip_types
+    application/javascript
+    application/json
+    application/manifest+json
+    image/svg+xml
+    text/css
+    text/plain
+    text/xml;
+
+# Rate limits, keyed by client address. Two zones because the endpoints have
+# genuinely different shapes: signing in is a handful of requests that must be
+# expensive to brute-force, and browsing is many cheap ones.
+limit_req_zone $binary_remote_addr zone=login:10m rate=10r/m;
+limit_req_zone $binary_remote_addr zone=api:10m rate=30r/s;
+limit_req_status 429;
+limit_conn_zone $binary_remote_addr zone=conn:10m;
+limit_conn_status 429;
+
+upstream frontend {
+    server frontend:3000;
+    keepalive 32;
+}
+
+upstream api {
+    server api:8000;
+    keepalive 32;
+}
+
+# Anything arriving on a hostname this server does not serve. Returning 444
+# closes without a response rather than handing a default vhost to a scanner.
+server {
+    listen 80 default_server;
+    server_name _;
+    return 444;
+}
+
+server {
+    listen 80;
+    server_name ${SERVER_NAME};
+
+    access_log /var/log/nginx/access.log json;
+
+    # TLS terminates here in a deployment that has certificates; see
+    # nginx/tls.conf.example. Everything below is identical either way.
+
+    limit_conn conn 24;
+
+    # Security headers, set on every response including the API's, so a header
+    # missed by one service is still present.
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "strict-origin-when-cross-origin" always;
+    add_header Permissions-Policy "geolocation=(), microphone=(), camera=()" always;
+
+    # A content policy tight enough to matter. 'unsafe-inline' for styles is
+    # required by the CSS the component library emits; scripts do not get it.
+    # connect-src is 'self' because the API is same-origin, which is the whole
+    # point of this split. Discord's CDN is listed because community icons are
+    # served from it.
+    add_header Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://cdn.discordapp.com; font-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'" always;
+
+    # ----------------------------------------------------------------------
+    # The API
+    # ----------------------------------------------------------------------
+
+    # Signing in is rate limited hard and separately. burst=5 nodelay lets a
+    # person who mistypes twice carry on; a script does not get far.
+    location = /api/auth/login {
+        limit_req zone=login burst=5 nodelay;
+        include /etc/nginx/snippets/proxy-common.conf;
+        proxy_pass http://api;
+    }
+
+    location /api/ {
+        limit_req zone=api burst=60 nodelay;
+        include /etc/nginx/snippets/proxy-common.conf;
+        proxy_pass http://api;
+
+        # An export streams and can take a while to finish, so it must not be
+        # cut off at the default read timeout — and it must not be buffered,
+        # which would hold the whole file before the first byte reached the
+        # client and defeat the streaming entirely.
+        proxy_read_timeout 300s;
+        proxy_buffering off;
+    }
+
+    # ----------------------------------------------------------------------
+    # The frontend
+    # ----------------------------------------------------------------------
+
+    # Next's build output is content-hashed, so it can be cached permanently.
+    # This is the single biggest thing the proxy does for page load.
+    location /_next/static/ {
+        include /etc/nginx/snippets/proxy-common.conf;
+        proxy_pass http://frontend;
+        add_header Cache-Control "public, max-age=31536000, immutable" always;
+    }
+
+    location / {
+        include /etc/nginx/snippets/proxy-common.conf;
+        proxy_pass http://frontend;
+    }
+
+    # ----------------------------------------------------------------------
+    # Operations
+    # ----------------------------------------------------------------------
+
+    # The proxy's own liveness, answered without touching an upstream, so a
+    # load balancer can tell "Nginx is down" from "the application is down".
+    location = /healthz {
+        access_log off;
+        add_header Content-Type text/plain;
+        return 200 "ok\n";
+    }
+}
