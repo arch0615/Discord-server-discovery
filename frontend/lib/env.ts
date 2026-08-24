@@ -9,7 +9,11 @@
  * to be referenced by its full literal name rather than looked up dynamically.
  */
 
-function required(value: string | undefined, name: string, fallback: string): string {
+function required(
+  value: string | undefined,
+  name: string,
+  fallback: string,
+): string {
   if (value && value.length > 0) {
     return value;
   }
@@ -38,6 +42,17 @@ export const env = {
     "NEXT_PUBLIC_APP_NAME",
     "Workforce Intel",
   ),
+
+  /**
+   * Error monitoring DSN. Optional: with none set, nothing is initialised and
+   * nothing is sent. A DSN is a public write-only key by design, so it is safe
+   * in the browser bundle — but the absence of one has to stay a working
+   * configuration, not a build failure.
+   */
+  sentryDsn: process.env.NEXT_PUBLIC_SENTRY_DSN ?? "",
+
+  /** Deployment this build is running in, used to separate reports. */
+  environment: process.env.NEXT_PUBLIC_ENVIRONMENT ?? "development",
 } as const;
 
 export type Env = typeof env;

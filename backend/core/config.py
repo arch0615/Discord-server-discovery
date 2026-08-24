@@ -215,7 +215,17 @@ class Settings(BaseSettings):
     # ---------- Observability ----------
     log_level: str = "INFO"
     log_format: LogFormat = "console"
+
+    # Error monitoring is optional. With no DSN nothing is initialised and
+    # nothing is sent — a self-hosted deployment must be able to run without
+    # reporting anywhere, and the test suite without an account.
     sentry_dsn: str = ""
+    sentry_environment: str = ""
+    sentry_release: str = ""
+    # Errors are always sent; performance traces are sampled. A discovery run
+    # is thousands of near-identical spans and storing them all buys nothing
+    # the job counters do not already say.
+    sentry_traces_sample_rate: float = 0.0
 
     @model_validator(mode="after")
     def _ensure_signing_key(self) -> Settings:

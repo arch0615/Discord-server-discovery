@@ -22,6 +22,7 @@ dependencies = [
     "lingua-language-detector>=2.1",
     "redis>=6.0",
     "celery[redis]>=5.5",
+    "sentry-sdk[celery,fastapi,sqlalchemy]>=2.20",
 ]
 
 [project.optional-dependencies]

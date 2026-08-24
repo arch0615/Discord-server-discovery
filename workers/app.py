@@ -28,6 +28,7 @@ from celery.signals import (
 from backend.core.config import Settings, get_settings
 from backend.core.context import job_id_var, task_id_var, task_name_var
 from backend.core.logging import configure_logging, get_logger
+from backend.core.monitoring import configure_sentry
 from workers.queues import TASK_ROUTES
 from workers.schedule import build_schedule
 
@@ -171,6 +172,13 @@ def _clear_task_context(**_kwargs: Any) -> None:
 
 @worker_process_init.connect
 def _on_worker_start(**_kwargs: Any) -> None:
+    """Set a worker process up.
+
+    Sentry is initialised per process rather than once in the parent: Celery
+    forks, and an SDK initialised before the fork holds a transport whose
+    background thread does not survive it.
+    """
+    configure_sentry(get_settings(), component="worker")
     logger.info("Worker process started")
 
 

@@ -22,6 +22,7 @@ from backend.core.context import request_context
 from backend.core.database import dispose_engine
 from backend.core.errors import register_exception_handlers
 from backend.core.logging import configure_logging, get_logger
+from backend.core.monitoring import configure_sentry
 from backend.core.redis import close_client
 
 logger = get_logger(__name__)
@@ -64,6 +65,9 @@ def create_app() -> FastAPI:
     """
     settings = get_settings()
     configure_logging(settings)
+    # Before the app is built, so an exception raised during construction is
+    # itself reported rather than only printed.
+    configure_sentry(settings, component="api")
 
     app = FastAPI(
         title="Discord Workforce Discovery API",
