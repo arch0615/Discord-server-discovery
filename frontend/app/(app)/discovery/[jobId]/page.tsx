@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
 
-import { Placeholder } from "@/components/common/placeholder";
+import { JobProgress } from "@/components/discovery/job-progress";
 import { PageHeader } from "@/components/layout/page-header";
 
 interface DiscoveryJobPageProps {
@@ -16,17 +17,19 @@ export async function generateMetadata({
 
 export default async function DiscoveryJobPage({ params }: DiscoveryJobPageProps) {
   const { jobId } = await params;
+  const id = Number(jobId);
+
+  if (!Number.isInteger(id) || id <= 0) {
+    notFound();
+  }
 
   return (
     <div className="container-data">
       <PageHeader
-        title={`Discovery #${jobId}`}
-        description="Live pipeline progress for this discovery job."
+        title="Discovery job"
+        description="Live progress through the pipeline."
       />
-      <Placeholder className="h-40">Job status and counters</Placeholder>
-      <Placeholder className="mt-4 h-32">
-        Pipeline: queries to results to pages to invites to unique servers to relevant
-      </Placeholder>
+      <JobProgress jobId={id} />
     </div>
   );
 }

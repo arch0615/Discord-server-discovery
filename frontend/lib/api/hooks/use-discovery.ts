@@ -7,10 +7,14 @@ import { queryKeys } from "../query-client";
 import type { DiscoveryJob, Page } from "../types";
 
 /** Discovery job history (use case UC-74). */
-export function useDiscoveryJobs() {
+export function useDiscoveryJobs(pageSize = 20) {
   return useQuery({
-    queryKey: queryKeys.discovery.jobs,
-    queryFn: () => api.get<Page<DiscoveryJob>>("/api/discovery/jobs"),
+    queryKey: [...queryKeys.discovery.jobs, pageSize],
+    queryFn: () =>
+      api.get<Page<DiscoveryJob>>("/api/discovery/jobs", { page_size: pageSize }),
+    // A running job's counters change constantly; the history list is how an
+    // operator watches without opening each job.
+    refetchInterval: 10_000,
   });
 }
 
@@ -25,10 +29,10 @@ export function useDiscoveryJob(id: number) {
     queryKey: queryKeys.discovery.job(id),
     queryFn: () => api.get<DiscoveryJob>(`/api/discovery/jobs/${id}`),
     enabled: Number.isFinite(id) && id > 0,
-    refetchInterval: (query) => {
-      const status = query.state.data?.status;
-      return status === "running" || status === "queued" ? 3_000 : false;
-    },
+    // Poll while the job is live and stop at a terminal state, so a finished
+    // job does not keep generating requests forever.
+    refetchInterval: (query) =>
+      query.state.data?.is_terminal === false ? 3_000 : false,
   });
 }
 
@@ -39,6 +43,8 @@ export interface StartDiscoveryInput {
   readonly sources: readonly string[];
   readonly max_queries: number;
   readonly min_relevance: number;
+  /** Re-run queries executed recently. Off by default (use case UC-76). */
+  readonly force_refresh?: boolean;
 }
 
 /** Launches a discovery job (use case UC-09). */
