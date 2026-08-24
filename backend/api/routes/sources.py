@@ -11,7 +11,13 @@ from backend.core.enums import SourceStatus, SourceType
 from backend.core.logging import get_logger
 from backend.schemas.source import SourceHealthRead, SourceRead
 from sources.base import SourceAdapter
-from sources.registry import provider_for, searchable_source_types
+from sources.registry import (
+    browsable_source_types,
+    directories,
+    directory_names,
+    provider_for,
+    searchable_source_types,
+)
 
 logger = get_logger(__name__)
 router = APIRouter(prefix="/sources", tags=["sources"])
@@ -22,7 +28,10 @@ router = APIRouter(prefix="/sources", tags=["sources"])
 DESCRIPTIONS: dict[SourceType, str] = {
     SourceType.SEARCH_ENGINE: "A web search API. Paid and quota-limited.",
     SourceType.REDDIT: "Public Reddit posts, where invites are most often shared.",
-    SourceType.DIRECTORY: "Public Discord listing sites.",
+    SourceType.DIRECTORY: (
+        "Public Discord listing sites, browsed within what each one permits. "
+        "See docs/SOURCES.md."
+    ),
     SourceType.FORUM: "Community message boards.",
     SourceType.WEBSITE: "Pages found by crawling, rather than searched directly.",
     SourceType.MANUAL: "Communities entered by hand.",
@@ -32,6 +41,20 @@ DESCRIPTIONS: dict[SourceType, str] = {
 def _describe(source_type: SourceType) -> SourceRead:
     """One source's catalogue entry, without contacting anything."""
     description = DESCRIPTIONS.get(source_type, "")
+
+    if source_type in browsable_source_types():
+        # Browsed rather than queried. Permission is a per-site fact found at
+        # browse time, so availability here means only that an adapter exists.
+        names = ", ".join(directory_names())
+        return SourceRead(
+            source_type=source_type,
+            name=names or source_type.value,
+            description=description,
+            searchable=True,
+            configured=True,
+            available=True,
+            reason=None,
+        )
 
     if source_type not in searchable_source_types():
         return SourceRead(
@@ -79,7 +102,10 @@ async def source_health(_user: RequireResearcher) -> list[SourceHealthRead]:
     adapter's own health check is documented not to spend request quota.
     """
     built = (provider_for(source_type) for source_type in searchable_source_types())
-    providers = [provider for provider in built if provider is not None]
+    providers: list[SourceAdapter] = [provider for provider in built if provider is not None]
+    # Directories report health too: "this one serves a challenge" is exactly
+    # the kind of thing an operator needs to see on this page.
+    providers.extend(directories())
 
     try:
         results = await asyncio.gather(

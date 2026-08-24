@@ -105,6 +105,15 @@ class Settings(BaseSettings):
     # an afternoon (use case UC-93). Zero disables the check.
     search_daily_request_limit: int = 1000
 
+    # ---------- Discord directories ----------
+    # Directories are browsed, not queried, and are read politely: one request
+    # at a time, well under a rate a person browsing would produce. A directory
+    # that serves an anti-abuse challenge is not read at all, and no setting
+    # here turns that off (docs/CONVENTIONS.md section 9).
+    directory_requests_per_minute: int = 10
+    #: Community pages collected per directory per discovery run.
+    directory_max_results: int = 60
+
     # ---------- Reddit ----------
     # Reddit's documented API, reached with OAuth2 client credentials. There is
     # an unauthenticated JSON endpoint, but using it programmatically is

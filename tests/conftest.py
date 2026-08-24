@@ -193,7 +193,7 @@ def no_enqueue(monkeypatch: pytest.MonkeyPatch) -> None:
     from workers.classification import classify
     from workers.crawler import crawl
     from workers.discord import extract, validate
-    from workers.discovery import search
+    from workers.discovery import directories, search
 
     for task in (
         crawl.fetch_page,
@@ -201,6 +201,7 @@ def no_enqueue(monkeypatch: pytest.MonkeyPatch) -> None:
         validate.validate_invite,
         classify.classify_server,
         search.run_query,
+        directories.browse_directory,
     ):
         monkeypatch.setattr(task, "delay", lambda *args, **kwargs: None)
 

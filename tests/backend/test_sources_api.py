@@ -52,16 +52,28 @@ async def test_an_unconfigured_source_says_why_it_is_unavailable(
     get_settings.cache_clear()
 
 
-async def test_a_source_with_no_adapter_is_not_searchable(
+async def test_a_source_with_no_adapter_is_not_selectable(
     admin_client: AsyncClient,
 ) -> None:
     """Offering it in a launch form would queue work nothing can run."""
     body = (await admin_client.get("/api/sources")).json()
+    forum = next(entry for entry in body if entry["source_type"] == "forum")
+
+    assert forum["searchable"] is False
+    assert forum["available"] is False
+    assert "No adapter yet" in forum["reason"]
+
+
+async def test_a_browsed_source_is_selectable(admin_client: AsyncClient) -> None:
+    """A directory is read rather than queried, and still runs."""
+    body = (await admin_client.get("/api/sources")).json()
     directory = next(entry for entry in body if entry["source_type"] == "directory")
 
-    assert directory["searchable"] is False
-    assert directory["available"] is False
-    assert "No adapter yet" in directory["reason"]
+    assert directory["searchable"] is True
+    assert directory["available"] is True
+    assert directory["reason"] is None
+    # Named by its adapters, so the page says which directories are meant.
+    assert "discords_com" in directory["name"]
 
 
 async def test_the_catalogue_does_not_contact_anything(
@@ -90,8 +102,13 @@ async def test_health_reports_every_searchable_adapter(
 ) -> None:
     body = (await admin_client.get("/api/sources/health")).json()
 
-    assert {entry["source_type"] for entry in body} == {"search_engine", "reddit"}
+    assert {entry["source_type"] for entry in body} == {
+        "search_engine",
+        "reddit",
+        "directory",
+    }
     assert all(entry["status"] for entry in body)
+    assert any(entry["name"] == "discords_com" for entry in body)
 
 
 async def test_health_does_not_spend_request_quota(

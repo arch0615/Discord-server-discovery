@@ -6,12 +6,15 @@ from typing import Any
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.core.enums import SourceType
 from backend.core.logging import get_logger
 from backend.models.discovery import DiscoveryJob
 from backend.schemas.discovery import DiscoveryStartRequest
 from backend.services.discovery.orchestrator import DiscoveryOrchestrator
+from sources.registry import directory_names
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
+from workers.discovery.directories import browse_directory
 from workers.discovery.search import run_query
 
 logger = get_logger(__name__)
@@ -31,7 +34,7 @@ async def start_discovery_for(session: AsyncSession, payload: dict[str, Any]) ->
     prepared = await orchestrator.prepare(request)
     job = prepared.job
 
-    if not prepared.query_ids:
+    if not prepared.has_work:
         # Nothing to do, and worth saying so rather than completing silently:
         # every query this occupation would run was executed recently.
         from datetime import UTC, datetime
@@ -60,11 +63,18 @@ async def start_discovery_for(session: AsyncSession, payload: dict[str, Any]) ->
     for query_id in prepared.query_ids:
         run_query.delay(query_id, job.id)
 
+    directories = 0
+    if SourceType.DIRECTORY in prepared.browsable_sources:
+        for name in directory_names():
+            browse_directory.delay(name, job.occupation_id, job.id)
+            directories += 1
+
     return TaskResult(
         ok=True,
         counts={
             "generated": prepared.generated,
             "queued": len(prepared.query_ids),
+            "directories": directories,
             "skipped_recent": prepared.skipped_recent,
         },
         ids=[job.id],

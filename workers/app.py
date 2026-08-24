@@ -92,6 +92,7 @@ def create_celery(settings: Settings | None = None) -> Celery:
         imports=(
             "workers.discovery.pipeline",
             "workers.discovery.search",
+            "workers.discovery.directories",
             "workers.discovery.deduplicate",
             "workers.crawler.crawl",
             "workers.discord.extract",

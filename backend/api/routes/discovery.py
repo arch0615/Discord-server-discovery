@@ -86,7 +86,7 @@ async def start_discovery(
     prepared = await orchestrator.prepare(payload)
     job = prepared.job
 
-    if not prepared.query_ids:
+    if not prepared.has_work:
         job.status = JobStatus.COMPLETED
         job.completed_at = datetime.now(UTC)
         job.last_error = (
@@ -100,11 +100,20 @@ async def start_discovery(
     # one up immediately, and it reads the row from its own session.
     await session.commit()
 
+    from sources.registry import directory_names
+    from workers.discovery.directories import browse_directory
     from workers.discovery.search import run_query
 
     try:
         for query_id in prepared.query_ids:
             run_query.delay(query_id, job.id)
+
+        # Directories are read rather than queried, so they are dispatched
+        # directly. One task per directory: one being blocked or slow must not
+        # hold up the others.
+        if SourceType.DIRECTORY in prepared.browsable_sources:
+            for name in directory_names():
+                browse_directory.delay(name, job.occupation_id, job.id)
     except (OSError, KombuError) as exc:
         # The job is still PENDING here, so recording the failure is enough to
         # keep it out of the running list. Marking it running first and then

@@ -16,9 +16,26 @@ logger = get_logger(__name__)
 class SearchService:
     """Executes queries against a provider and stores what comes back."""
 
-    def __init__(self, session: AsyncSession, provider: SearchProvider) -> None:
+    def __init__(self, session: AsyncSession, provider: SearchProvider | None = None) -> None:
+        """A provider is only needed to run a query.
+
+        Storing results needs none: a directory browse produces the same
+        result rows without ever having asked anyone a question, and making it
+        pass a search provider it does not use would be a lie for the type
+        checker's benefit.
+        """
         self.session = session
-        self.provider = provider
+        self._provider = provider
+
+    @property
+    def provider(self) -> SearchProvider:
+        """The provider, for the paths that actually query one."""
+        if self._provider is None:
+            raise RuntimeError(
+                "This SearchService was created without a provider; only "
+                "store_results is available."
+            )
+        return self._provider
 
     async def run_query(
         self,

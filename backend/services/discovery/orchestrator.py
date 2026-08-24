@@ -29,7 +29,11 @@ from backend.models.discovery import DiscoveryJob, SearchQuery
 from backend.repositories.occupation import OccupationRepository
 from backend.schemas.discovery import DiscoveryStartRequest
 from backend.services.discovery.query_service import QueryService
-from sources.registry import configured_source_types, searchable_source_types
+from sources.registry import (
+    browsable_source_types,
+    configured_source_types,
+    searchable_source_types,
+)
 
 logger = get_logger(__name__)
 
@@ -57,6 +61,13 @@ class PreparedJob:
     query_ids: list[int]
     generated: int
     skipped_recent: int
+    #: Sources this job will read rather than query. They produce no queries,
+    #: so a job with only these has an empty query_ids and is still not idle.
+    browsable_sources: tuple[SourceType, ...] = ()
+
+    @property
+    def has_work(self) -> bool:
+        return bool(self.query_ids or self.browsable_sources)
 
 
 class DiscoveryOrchestrator:
@@ -104,7 +115,13 @@ class DiscoveryOrchestrator:
         usable = configured_source_types(
             source for source in request.sources if source in searchable_source_types()
         )
-        if not usable:
+        # Directories are read rather than queried, so they contribute no
+        # queries — but a job that asked only for a directory still has work.
+        browsable = configured_source_types(
+            source for source in request.sources if source in browsable_source_types()
+        )
+
+        if not usable and not browsable:
             # Refused at launch rather than recorded as a job that completed
             # with nothing. The operator can fix the configuration and start
             # again, and no empty run is left in the history to explain later.
@@ -150,6 +167,7 @@ class DiscoveryOrchestrator:
                 "job_id": job.id,
                 "occupation_id": occupation.id,
                 "sources": [source.value for source in usable],
+                "browsable": [source.value for source in browsable],
                 "generated": generated_total,
                 "queued": len(due),
                 "skipped_recent": skipped_total,
@@ -161,6 +179,7 @@ class DiscoveryOrchestrator:
             query_ids=[row.id for row in due],
             generated=generated_total,
             skipped_recent=skipped_total,
+            browsable_sources=tuple(browsable),
         )
 
     async def mark_running(self, job: DiscoveryJob) -> None:

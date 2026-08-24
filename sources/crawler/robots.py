@@ -62,6 +62,10 @@ class _CacheEntry:
     decision: RobotsDecision
     fetched_at: float
     detail: str | None = None
+    #: The file as fetched. Kept so a caller wanting a directive this parser
+    #: does not understand — Content-Signal, for one — can read it without
+    #: fetching robots.txt a second time.
+    body: str = ""
 
 
 class RobotsCache:
@@ -159,12 +163,14 @@ class RobotsCache:
                 decision=RobotsDecision.ALLOWED,
                 fetched_at=time.monotonic(),
                 detail="robots.txt could not be parsed; treating as permissive",
+                body=body,
             )
 
         return _CacheEntry(
             parser=parser,
             decision=RobotsDecision.ALLOWED,
             fetched_at=time.monotonic(),
+            body=body,
         )
 
     async def check(self, url: str) -> RobotsVerdict:
@@ -178,12 +184,7 @@ class RobotsCache:
                 detail="robots.txt checking disabled by configuration",
             )
 
-        origin = self.origin_of(url)
-        entry = self._cache.get(origin)
-
-        if entry is None or (time.monotonic() - entry.fetched_at) > self.ttl_seconds:
-            entry = await self._load(origin)
-            self._cache[origin] = entry
+        entry = await self._entry(self.origin_of(url))
 
         if entry.decision is RobotsDecision.UNAVAILABLE:
             return RobotsVerdict(
@@ -205,6 +206,24 @@ class RobotsCache:
             crawl_delay=float(delay) if delay is not None else None,
             detail=None if allowed else "Disallowed by robots.txt",
         )
+
+    async def _entry(self, origin: str) -> _CacheEntry:
+        """One origin's cached rules, fetching them if they are missing or stale."""
+        entry = self._cache.get(origin)
+        if entry is None or (time.monotonic() - entry.fetched_at) > self.ttl_seconds:
+            entry = await self._load(origin)
+            self._cache[origin] = entry
+        return entry
+
+    async def body_for(self, url: str) -> str:
+        """The raw robots.txt for a URL's origin, from the same cached fetch.
+
+        Empty when it could not be read. Exists so a caller reading a directive
+        urllib's parser does not understand does not have to fetch the file
+        again — one robots.txt request per origin is the polite number.
+        """
+        entry = await self._entry(self.origin_of(url))
+        return entry.body
 
     def clear(self) -> None:
         """Forget cached rules. Used by tests and by an operator forcing a recheck."""
