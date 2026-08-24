@@ -99,6 +99,7 @@ class ClassificationService:
         page_snippet: str | None = None,
         context: str | None = None,
         target_country: str | None = None,
+        ai_input_permitted: bool = True,
     ) -> ClassificationOutcome:
         """Score, classify, and record one community.
 
@@ -106,6 +107,11 @@ class ClassificationService:
         Below it the candidate is stored with its keyword score and no AI
         verdict — which is a fact worth keeping, not an absence: it says the
         pipeline looked and decided this was not worth paying to examine.
+
+        ``ai_input_permitted`` is false when the source this community was found
+        on publishes ``Content-Signal: ai-input=no``. The community is still
+        discovered, scored, and ranked — keyword scoring is deterministic and
+        needs no model — but its content is not sent to one.
         """
         buckets = await self._occupation_terms(occupation)
 
@@ -125,7 +131,15 @@ class ClassificationService:
         verdict = ClassificationVerdict.skipped("")
         skipped_reason: str | None = None
 
-        if keyword.score < self.settings.ai_min_keyword_score:
+        if not ai_input_permitted:
+            # The source said its content may not be fed to a model. Honoured
+            # even though the keyword score would have cleared the gate.
+            skipped_reason = (
+                "The source publishes Content-Signal: ai-input=no, so its "
+                "content was not sent to a classifier"
+            )
+            verdict = ClassificationVerdict.skipped(skipped_reason)
+        elif keyword.score < self.settings.ai_min_keyword_score:
             skipped_reason = (
                 f"Keyword score {keyword.score} is below the "
                 f"{self.settings.ai_min_keyword_score} threshold for AI classification"

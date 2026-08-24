@@ -30,6 +30,7 @@ from backend.core.config import Settings, get_settings
 from backend.core.enums import SourceStatus, SourceType
 from backend.core.logging import get_logger
 from sources.base import ProviderHealth, SearchResultItem, SourceAdapter
+from sources.crawler.browser import BrowserRenderer, check_availability
 from sources.crawler.robots import RobotsCache
 from sources.directory.protections import (
     ContentSignals,
@@ -90,6 +91,7 @@ class DirectoryAdapter(SourceAdapter):
         rate_limiter: RateLimiter | None = None,
         client: httpx.AsyncClient | None = None,
         robots: RobotsCache | None = None,
+        renderer: BrowserRenderer | None = None,
     ) -> None:
         self.settings = settings or get_settings()
         self.default_policy = RateLimitPolicy(
@@ -105,6 +107,8 @@ class DirectoryAdapter(SourceAdapter):
         self._owns_client = client is None
         self._robots = robots or RobotsCache(settings=self.settings)
         self._signals: ContentSignals | None = None
+        self._renderer = renderer
+        self._owns_renderer = renderer is None
         #: Set once a challenge is seen, so the rest of the run stops asking.
         self._blocked: str | None = None
 
@@ -126,6 +130,9 @@ class DirectoryAdapter(SourceAdapter):
         return self._client
 
     async def close(self) -> None:
+        if self._renderer is not None and self._owns_renderer:
+            await self._renderer.close()
+            self._renderer = None
         if self._client is not None and self._owns_client:
             await self._client.aclose()
             self._client = None
@@ -273,7 +280,15 @@ class DirectoryAdapter(SourceAdapter):
         return self.extract_links(html, url)
 
     async def _fetch(self, url: str) -> str:
-        """One listing request, with challenge detection."""
+        """One listing request, with challenge detection.
+
+        The plain response is always fetched first, even for a site whose
+        listings need rendering. That order is the point: a challenge is
+        detected before a browser is ever pointed at the page, so rendering can
+        never become a way around one. Rendering a page that is merely
+        client-side is reading what the site serves; rendering past a gate is
+        not, and this cannot do the second.
+        """
         try:
             response = await self._http().get(
                 url,
@@ -314,7 +329,35 @@ class DirectoryAdapter(SourceAdapter):
                 provider=self.name,
             )
 
-        return response.text
+        if not self.site.requires_rendering:
+            return response.text
+
+        return await self._render(url)
+
+    async def _render(self, url: str) -> str:
+        """Read a listing whose links are written by script."""
+        availability = check_availability(self.settings)
+        if not availability.available:
+            # The static HTML carries the site's chrome but none of its
+            # listings, so returning it would look like an empty directory
+            # rather than a missing dependency.
+            raise ProviderUnavailable(
+                f"{self.name} renders its listings in the browser, and no "
+                f"renderer is available: {availability.detail}",
+                provider=self.name,
+            )
+
+        if self._renderer is None:
+            self._renderer = BrowserRenderer(settings=self.settings, robots=self._robots)
+
+        rendered = await self._renderer.render(url)
+        if not rendered.ok or rendered.html is None:
+            raise ProviderUnavailable(
+                f"Could not render a {self.name} listing: {rendered.error}",
+                provider=self.name,
+            )
+
+        return rendered.html
 
     def extract_links(self, html: str, page_url: str) -> list[str]:
         """Absolute community-page URLs found on one listing page.

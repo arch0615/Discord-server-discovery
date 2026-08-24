@@ -67,8 +67,10 @@ def _register_directories() -> dict[str, Callable[[], DirectoryAdapter]]:
         return _DIRECTORY_BUILDERS
 
     from sources.directory.discords_com import DiscordsComDirectory
+    from sources.directory.discordservers_com import DiscordserversComDirectory
 
-    _DIRECTORY_BUILDERS[DiscordsComDirectory.site.name] = DiscordsComDirectory
+    for adapter in (DiscordsComDirectory, DiscordserversComDirectory):
+        _DIRECTORY_BUILDERS[adapter.site.name] = adapter
     return _DIRECTORY_BUILDERS
 
 

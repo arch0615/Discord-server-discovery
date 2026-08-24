@@ -41,6 +41,29 @@ disabled without credentials rather than falling back to it.
 The `site:` query templates are dropped for this source: `site:reddit.com "x"`
 asks Reddit's own search for posts containing that literal string.
 
+### Discordservers.com — `directory`
+
+*Checked 2026-08-24.*
+
+`robots.txt` permits `*`, disallowing account, billing and admin paths plus
+`/server/*/bump` and `/server/*/premium`. Category listings and community pages
+are not among them.
+
+Publishes `Content-Signal: search=yes,ai-train=no,use=reference`. Both are
+honoured: this catalogues, and nothing here trains a model on anything.
+
+No challenge. The page does carry Cloudflare's passive script, but more than a
+megabyte in — far past where a challenge announces itself — so it is correctly
+read as content rather than as a gate.
+
+The category listing URLs come from the site's own sitemap rather than being
+guessed. Its search box returns the same 30 results for any query without a
+session, so the adapter browses categories rather than pretending to search.
+Listings are client-rendered: **requires `CRAWLER_BROWSER_ENABLED=true`**.
+
+A community's page is keyed by its Discord guild id, so the URL alone
+identifies the server.
+
 ### Discords.com — `directory`
 
 *Checked 2026-08-24.*
@@ -101,18 +124,19 @@ whether crawling is permitted.
 `robots.txt` is permissive and publishes a sitemap, but every content page
 returns a 403 challenge.
 
-### Discord.me — not yet implemented
+### Discord.me — declined
 
 *Checked 2026-08-24.*
 
-`robots.txt` permits `*` apart from `/server/join/`, `/cr/`, `/api/unit` and a
-pagination endpoint, and publishes a sitemap index at `/sitemap`. Content pages
-return 200 with real content. The page carries Cloudflare's passive script but
-serves no challenge.
+`robots.txt` permits `*` apart from `/server/join/`, `/cr/`, `/api/unit` and
+`/server/article/paginate/`. Pages return 200 with no challenge, so at first
+look it seemed usable.
 
-A viable source. Its listings are client-rendered like Discords.com's, and its
-sitemap enumerates tag pages rather than individual communities, so it needs
-the same rendering path. Not yet built.
+It is not. Its category and tag listings render only the site's chrome —
+rendered with a browser and given several seconds to settle, no community links
+appear. The listings are loaded from `/server/article/paginate/`, which is
+exactly what its own `robots.txt` disallows. The only route to its content is
+the one it asked crawlers not to take.
 
 ### Discord's own server discovery — out of scope
 

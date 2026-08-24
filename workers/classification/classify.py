@@ -14,6 +14,7 @@ from backend.models.server import DiscordServer, ServerSource
 from backend.services.classification_service import ClassificationService
 from backend.services.discovery.orchestrator import bump
 from classification.ai.registry import build_classifier
+from sources.signals import SignalReader
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
 
@@ -62,6 +63,22 @@ async def classify_server_for(
         .first()
     )
 
+    # Whether the site this community was found on permits its content being
+    # shown to a model. Cached per origin, so this is free after the first
+    # community from a given host.
+    source_url = source.source_url if source else None
+    signals = SignalReader()
+    try:
+        permitted = (await signals.for_url(source_url)).permits_ai_input
+    finally:
+        await signals.close()
+
+    if not permitted:
+        logger.info(
+            "Source declines AI input; scoring by keywords only",
+            extra={"server_id": server.id, "page_url": source_url},
+        )
+
     classifier = build_classifier()
     try:
         outcome = await ClassificationService(session, classifier).classify_server(
@@ -72,6 +89,7 @@ async def classify_server_for(
             page_snippet=source.source_snippet if source else None,
             context=source.source_snippet if source else None,
             target_country=target_country,
+            ai_input_permitted=permitted,
         )
     finally:
         await classifier.close()

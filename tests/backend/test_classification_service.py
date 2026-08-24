@@ -558,3 +558,92 @@ async def test_a_searched_country_alone_does_not_label_the_community(
     )
 
     assert server.country is None
+
+
+# ---------------------------------------------------------------------------
+# Content signals (docs/SOURCES.md)
+# ---------------------------------------------------------------------------
+
+
+async def test_a_source_declining_ai_input_is_still_discovered_and_scored(
+    db_session: AsyncSession,
+) -> None:
+    """The community is kept and ranked; only the model is skipped.
+
+    Keyword scoring is deterministic, so honouring the signal costs a finding
+    nothing — which is the whole reason honouring it is affordable.
+    """
+    server, occupation = await _setup(
+        db_session,
+        name="Warehouse Workers United",
+        description="A community for warehouse workers on the night shift.",
+    )
+
+    classifier = _RecordingClassifier()
+    outcome = await ClassificationService(db_session, classifier).classify_server(
+        server,
+        occupation=occupation,
+        page_title="Warehouse workers discord",
+        page_snippet="A community for warehouse staff to talk about shifts and pay.",
+        ai_input_permitted=False,
+    )
+
+    assert classifier.calls == 0, "content was sent to a classifier anyway"
+    assert outcome.used_ai is False
+    assert outcome.keyword.score > 0
+    assert outcome.relevance_score > 0
+
+
+async def test_the_reason_says_why_the_model_was_skipped(
+    db_session: AsyncSession,
+) -> None:
+    """An operator seeing no AI score deserves to know it was a choice."""
+    server, occupation = await _setup(
+        db_session,
+        name="Warehouse Workers United",
+        description="A community for warehouse workers on the night shift.",
+    )
+
+    outcome = await ClassificationService(db_session, _RecordingClassifier()).classify_server(
+        server,
+        occupation=occupation,
+        page_snippet="warehouse workers discord for night shift staff",
+        ai_input_permitted=False,
+    )
+
+    assert "ai-input=no" in (outcome.verdict.skipped_reason or "")
+
+
+async def test_the_gate_is_open_by_default(db_session: AsyncSession) -> None:
+    """Absent is not a refusal; most of the web publishes no signal at all."""
+    server, occupation = await _setup(
+        db_session,
+        name="Warehouse Workers United",
+        description="A community for warehouse workers on the night shift.",
+    )
+
+    classifier = _RecordingClassifier()
+    await ClassificationService(db_session, classifier).classify_server(
+        server,
+        occupation=occupation,
+        page_title="warehouse workers discord",
+        page_snippet="A community for warehouse staff discussing pay and shifts.",
+    )
+
+    assert classifier.calls == 1
+
+
+class _RecordingClassifier:
+    """Counts whether anything was actually sent to a model."""
+
+    name = "recording"
+    calls = 0
+
+    async def classify(self, request: object) -> object:
+        type(self).calls += 1
+        from classification.ai.base import ClassificationVerdict
+
+        return ClassificationVerdict.skipped("recorded")
+
+    async def close(self) -> None:
+        return None
