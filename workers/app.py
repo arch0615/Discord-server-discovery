@@ -22,6 +22,7 @@ from celery.signals import setup_logging, worker_process_init, worker_process_sh
 from backend.core.config import Settings, get_settings
 from backend.core.logging import configure_logging, get_logger
 from workers.queues import TASK_ROUTES
+from workers.schedule import build_schedule
 
 logger = get_logger(__name__)
 
@@ -72,17 +73,25 @@ def create_celery(settings: Settings | None = None) -> Celery:
         # cheaper than hunting the leak.
         worker_max_tasks_per_child=500,
         broker_connection_retry_on_startup=True,
-    )
-
-    app.autodiscover_tasks(
-        [
-            "workers.discovery",
-            "workers.crawler",
-            "workers.discord",
-            "workers.classification",
-            "workers.maintenance",
-        ],
-        force=True,
+        beat_schedule=build_schedule(settings),
+        # Task modules, imported when a worker boots rather than when the app
+        # object is built. Autodiscovery would import them during construction,
+        # and each imports celery_app from this module — a circular import that
+        # only fires once a package actually contains a task module. Listing
+        # them explicitly also means a module need not be named tasks.py.
+        imports=(
+            "workers.discovery.search",
+            "workers.discovery.deduplicate",
+            "workers.crawler.crawl",
+            "workers.discord.extract",
+            "workers.discord.validate",
+            "workers.classification.classify",
+            "workers.maintenance.tasks",
+        ),
+        # A scheduled task that could not run for longer than its own interval
+        # is dropped rather than piling up. Without this, a worker outage
+        # produces a thundering backlog the moment it recovers.
+        beat_schedule_filename="celerybeat-schedule",
     )
 
     return app

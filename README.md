@@ -180,6 +180,26 @@ sudo apt install redis-server      # or: docker run -p 6379:6379 redis:7
 Point `REDIS_URL` at it. Without Redis the API still starts and readiness
 reports it unavailable; background workers cannot run.
 
+### Running workers
+
+Each pipeline stage has its own queue, because the stages differ in kind: search
+is paid and quota-limited, crawling is bandwidth-bound, and Discord validation
+must stay near-serial since its limits are per-IP.
+
+```bash
+uv run celery -A workers.app worker -Q discovery.search    -c 2
+uv run celery -A workers.app worker -Q discovery.crawl     -c 4
+uv run celery -A workers.app worker -Q discord.validate    -c 1   # keep at 1
+uv run celery -A workers.app worker -Q server.classify     -c 2
+uv run celery -A workers.app worker -Q server.deduplicate,server.revalidate,maintenance -c 2
+
+uv run celery -A workers.app beat                                  # scheduler
+```
+
+Raising the `discord.validate` concurrency multiplies the request rate against
+Discord directly. It is the one number here that should not be tuned upward
+without measuring.
+
 ### Running the backend
 
 ```bash
