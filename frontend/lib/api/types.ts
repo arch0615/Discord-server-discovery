@@ -13,6 +13,7 @@
 import type {
   InviteStatus,
   JobStatus,
+  RelevanceBand,
   ReviewStatus,
   SourceStatus,
 } from "@/lib/domain";
@@ -110,6 +111,8 @@ export interface DiscordServer {
   readonly ai_confidence: number | null;
   /** Derived final score used for ranking and filtering. */
   readonly relevance_score: number;
+  /** Band derived from the final score, supplied so the UI never re-derives it. */
+  readonly relevance_band: RelevanceBand;
 
   readonly review_status: ReviewStatus;
   readonly invite_status: InviteStatus;
@@ -126,6 +129,7 @@ export interface DiscordServer {
 export interface DiscordServerDetail extends DiscordServer {
   readonly invites: readonly DiscordInvite[];
   readonly sources: readonly ServerSourceRef[];
+  /** The classifier's stated reason for its most recent verdict. */
   readonly classification_reason: string | null;
 }
 
