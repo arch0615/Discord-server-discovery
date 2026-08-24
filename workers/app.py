@@ -1,0 +1,165 @@
+"""The Celery application.
+
+Run a worker with::
+
+    uv run celery -A workers.app worker -Q discovery.search -c 2
+    uv run celery -A workers.app worker -Q discord.validate -c 1
+
+Run the scheduler with::
+
+    uv run celery -A workers.app beat
+"""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Coroutine
+from typing import Any
+
+from celery import Celery
+from celery.signals import setup_logging, worker_process_init, worker_process_shutdown
+
+from backend.core.config import Settings, get_settings
+from backend.core.logging import configure_logging, get_logger
+from workers.queues import TASK_ROUTES
+
+logger = get_logger(__name__)
+
+
+def create_celery(settings: Settings | None = None) -> Celery:
+    """Build the Celery application."""
+    settings = settings or get_settings()
+
+    app = Celery("discord_workforce_discovery")
+
+    app.conf.update(
+        broker_url=settings.broker_url,
+        result_backend=settings.result_backend,
+        result_expires=settings.celery_result_ttl_seconds,
+        task_routes=TASK_ROUTES,
+        task_default_queue="maintenance",
+        # JSON only. Pickle would let anything able to write to the broker
+        # execute code in a worker.
+        task_serializer="json",
+        result_serializer="json",
+        accept_content=["json"],
+        timezone="UTC",
+        enable_utc=True,
+        # Acknowledge after the task finishes, not on receipt: a worker killed
+        # mid-task returns the task to the queue instead of losing it. The
+        # trade-off is that tasks must tolerate running twice, which the
+        # pipeline is written for — every stage is idempotent.
+        task_acks_late=True,
+        task_reject_on_worker_lost=True,
+        # One task in flight per worker process. Prefetching several lets a
+        # slow task hold up the ones queued behind it on the same worker.
+        worker_prefetch_multiplier=settings.celery_prefetch_multiplier,
+        task_time_limit=settings.celery_task_time_limit_seconds,
+        task_soft_time_limit=settings.celery_task_soft_time_limit_seconds,
+        # Retry defaults. Individual tasks override where their failure mode
+        # differs, but nothing should retry forever by default.
+        task_annotations={
+            "*": {
+                "max_retries": settings.celery_task_max_retries,
+                "default_retry_delay": 30,
+                "retry_backoff": True,
+                "retry_backoff_max": 600,
+                "retry_jitter": True,
+            }
+        },
+        # Restart a worker process periodically. Long-lived processes holding
+        # HTTP clients and browser handles accumulate memory; recycling is
+        # cheaper than hunting the leak.
+        worker_max_tasks_per_child=500,
+        broker_connection_retry_on_startup=True,
+    )
+
+    app.autodiscover_tasks(
+        [
+            "workers.discovery",
+            "workers.crawler",
+            "workers.discord",
+            "workers.classification",
+            "workers.maintenance",
+        ],
+        force=True,
+    )
+
+    return app
+
+
+celery_app = create_celery()
+
+
+@setup_logging.connect
+def _configure_worker_logging(**_kwargs: Any) -> None:
+    """Use the application's log configuration inside workers.
+
+    Without this, worker output is formatted differently from the API's, which
+    makes correlating a failed request with the task it queued needlessly hard.
+    """
+    configure_logging(get_settings())
+
+
+@worker_process_init.connect
+def _on_worker_start(**_kwargs: Any) -> None:
+    logger.info("Worker process started")
+
+
+@worker_process_shutdown.connect
+def _on_worker_stop(**_kwargs: Any) -> None:
+    """Release pooled resources when a worker process exits.
+
+    Celery recycles processes, so a worker that leaks a database pool or an
+    HTTP client leaks one per recycle rather than once.
+    """
+    from backend.core.database import dispose_engine
+    from backend.core.redis import close_client
+
+    async def _cleanup() -> None:
+        await dispose_engine()
+        await close_client()
+
+    try:
+        run_async(_cleanup())
+    except Exception as error:  # Shutdown must not fail loudly.
+        logger.info("Worker cleanup incomplete", extra={"error_type": type(error).__name__})
+
+
+def run_async[T](coro: Coroutine[Any, Any, T] | Awaitable[T]) -> T:
+    """Run an async operation from inside a synchronous Celery task.
+
+    The whole data layer is async and Celery's task API is not, so every task
+    crosses that boundary exactly here.
+
+    A fresh event loop per task rather than a shared one: a loop reused across
+    tasks accumulates the connections and clients created inside it, and one
+    task leaving a loop in a bad state would take the worker's remaining tasks
+    with it.
+    """
+    loop = asyncio.new_event_loop()
+    try:
+        asyncio.set_event_loop(loop)
+        return loop.run_until_complete(coro)
+    finally:
+        try:
+            _cancel_pending(loop)
+            loop.run_until_complete(loop.shutdown_asyncgens())
+        finally:
+            asyncio.set_event_loop(None)
+            loop.close()
+
+
+def _cancel_pending(loop: asyncio.AbstractEventLoop) -> None:
+    """Cancel anything still running before closing the loop.
+
+    Closing a loop with pending tasks emits warnings and can leave sockets
+    open; cancelling first makes shutdown deterministic.
+    """
+    pending = [task for task in asyncio.all_tasks(loop) if not task.done()]
+    if not pending:
+        return
+
+    for task in pending:
+        task.cancel()
+    loop.run_until_complete(asyncio.gather(*pending, return_exceptions=True))

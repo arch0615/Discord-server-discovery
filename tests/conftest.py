@@ -144,3 +144,30 @@ async def admin_client(
     )
     api_client.cookies.set(settings.auth_cookie_name, token)
     yield api_client
+
+
+@pytest.fixture
+def celery_eager() -> Iterator[object]:
+    """Run Celery tasks inline, without a broker.
+
+    Celery's own supported testing mode. It verifies task logic, routing
+    configuration, and how a task handles failure — but not the broker round
+    trip or genuine concurrency, which need a running Redis.
+    """
+    from workers.app import celery_app
+
+    previous = {
+        "task_always_eager": celery_app.conf.task_always_eager,
+        "task_eager_propagates": celery_app.conf.task_eager_propagates,
+        "broker_url": celery_app.conf.broker_url,
+        "result_backend": celery_app.conf.result_backend,
+    }
+
+    celery_app.conf.update(
+        task_always_eager=True,
+        task_eager_propagates=True,
+        broker_url="memory://",
+        result_backend="cache+memory://",
+    )
+    yield celery_app
+    celery_app.conf.update(**previous)

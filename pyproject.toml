@@ -21,6 +21,7 @@ dependencies = [
     "anthropic>=0.75",
     "lingua-language-detector>=2.1",
     "redis>=6.0",
+    "celery[redis]>=5.5",
 ]
 
 [project.optional-dependencies]
@@ -107,6 +108,18 @@ disallow_untyped_defs = false
 # Generated migration scripts are not hand-maintained code.
 module = ["migrations.versions.*"]
 ignore_errors = true
+
+[[tool.mypy.overrides]]
+# Celery ships no type stubs. Its signal decorators are untyped, which would
+# otherwise require an ignore on every handler.
+module = ["celery.*", "kombu.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# Celery's untyped decorators make every signal handler untyped in turn. The
+# handlers themselves are annotated; this only suppresses the propagation.
+module = ["workers.app"]
+disallow_untyped_decorators = false
 
 [[tool.mypy.overrides]]
 # The OpenAI SDK is an alternative provider, not a dependency. A deployment

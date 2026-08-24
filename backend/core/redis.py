@@ -48,7 +48,9 @@ def create_client(settings: Settings | None = None) -> Redis:
     """
     settings = settings or get_settings()
 
-    return redis.from_url(
+    # redis.from_url is untyped in the installed release; the return is a
+    # Redis client and is annotated as such by this function's signature.
+    client: Redis = redis.from_url(  # type: ignore[no-untyped-call]
         settings.redis_dsn,
         max_connections=settings.redis_max_connections,
         socket_timeout=settings.redis_socket_timeout_seconds,
@@ -56,6 +58,7 @@ def create_client(settings: Settings | None = None) -> Redis:
         decode_responses=True,
         health_check_interval=30,
     )
+    return client
 
 
 def get_client() -> Redis:
@@ -232,7 +235,7 @@ async def cache_get(name: str, client: Redis | None = None) -> str | None:
     # it, so bytes are handled rather than assumed away.
     if isinstance(value, bytes):
         return value.decode("utf-8", errors="replace")
-    return value
+    return str(value) if value is not None else None
 
 
 async def cache_set(

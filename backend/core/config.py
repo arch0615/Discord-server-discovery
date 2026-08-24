@@ -117,6 +117,27 @@ class Settings(BaseSettings):
     # repeating work within a job, not to serve stale answers for hours.
     cache_default_ttl_seconds: int = 300
 
+    # ---------- Background workers ----------
+    # Broker and result backend. Both default to the Redis instance above.
+    celery_broker_url: str = ""
+    celery_result_backend: str = ""
+    # How long a task result is kept. Long enough to inspect a failure, short
+    # enough that a large job does not fill Redis with dead results.
+    celery_result_ttl_seconds: int = 86_400
+    # Hard ceiling on a single task, so a hung request cannot occupy a worker
+    # slot indefinitely.
+    celery_task_time_limit_seconds: int = 600
+    celery_task_soft_time_limit_seconds: int = 540
+    # Tasks a worker takes at once. One means a slow task cannot starve the
+    # ones queued behind it on the same worker.
+    celery_prefetch_multiplier: int = 1
+    celery_task_max_retries: int = 3
+
+    # Scheduled work, in minutes.
+    schedule_revalidate_invites_minutes: int = 60
+    schedule_retry_failed_minutes: int = 30
+    schedule_maintenance_minutes: int = 1440
+
     # ---------- AI classification ----------
     ai_provider: str = "anthropic"
     anthropic_api_key: str = ""
@@ -248,6 +269,25 @@ class Settings(BaseSettings):
 
         auth = f":{quote_plus(self.redis_password)}@" if self.redis_password else ""
         return f"redis://{auth}{self.redis_host}:{self.redis_port}/{self.redis_db}"
+
+    @property
+    def broker_url(self) -> str:
+        """Celery broker. Falls back to the configured Redis instance."""
+        return self.celery_broker_url or self.redis_dsn
+
+    @property
+    def result_backend(self) -> str:
+        """Celery result backend.
+
+        Uses a different Redis database than the broker so a queue flush during
+        an incident does not also discard every task result.
+        """
+        if self.celery_result_backend:
+            return self.celery_result_backend
+        if self.celery_broker_url:
+            return self.celery_broker_url
+        auth = f":{quote_plus(self.redis_password)}@" if self.redis_password else ""
+        return f"redis://{auth}{self.redis_host}:{self.redis_port}/{self.redis_db + 1}"
 
     @property
     def cors_origins(self) -> list[str]:
