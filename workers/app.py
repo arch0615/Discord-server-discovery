@@ -80,6 +80,7 @@ def create_celery(settings: Settings | None = None) -> Celery:
         # only fires once a package actually contains a task module. Listing
         # them explicitly also means a module need not be named tasks.py.
         imports=(
+            "workers.discovery.pipeline",
             "workers.discovery.search",
             "workers.discovery.deduplicate",
             "workers.crawler.crawl",

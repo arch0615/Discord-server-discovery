@@ -38,6 +38,11 @@ ROBOTS = "User-agent: *\nAllow: /\n"
 
 
 @pytest.fixture(autouse=True)
+def _stop_chaining(no_enqueue: None) -> None:
+    """Each stage queues the next; these tests exercise one stage at a time."""
+
+
+@pytest.fixture(autouse=True)
 def _session_for_tasks(db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
     """Point the task session scope at the test's rolled-back transaction."""
     from contextlib import asynccontextmanager
@@ -436,10 +441,6 @@ async def test_only_due_invites_are_queued_for_revalidation(
         _discord_response({"message": "Unknown Invite"}, status=404),
     )
 
-    from workers.discord import validate as validate_module
-
-    monkeypatch.setattr(validate_module.validate_invite, "delay", lambda *a, **k: None)
-
     due = await _invite(db_session, "duenow")
     due.next_check_at = datetime.now(UTC) - timedelta(hours=1)
     later = await _invite(db_session, "duelater")
@@ -465,10 +466,6 @@ async def test_a_revalidation_sweep_is_bounded(
         "build_client",
         _discord_response({"message": "Unknown Invite"}, status=404),
     )
-
-    from workers.discord import validate as validate_module
-
-    monkeypatch.setattr(validate_module.validate_invite, "delay", lambda *a, **k: None)
 
     for index in range(6):
         invite = await _invite(db_session, f"batch{index}")

@@ -8,9 +8,11 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.logging import get_logger
+from backend.models.discovery import DiscoveryJob
 from backend.models.occupation import Occupation
 from backend.models.server import DiscordServer, ServerSource
 from backend.services.classification_service import ClassificationService
+from backend.services.discovery.orchestrator import bump
 from classification.ai.registry import build_classifier
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
@@ -24,6 +26,7 @@ async def classify_server_for(
     occupation_id: int | None = None,
     query: str | None = None,
     target_country: str | None = None,
+    job_id: int | None = None,
 ) -> TaskResult:
     """Score and classify one community.
 
@@ -73,6 +76,17 @@ async def classify_server_for(
     finally:
         await classifier.close()
 
+    if job_id is not None:
+        # "Relevant" means it cleared the job's own minimum, not a global one:
+        # a job launched with a threshold of 75 should not count a 61 as a find.
+        job = await session.get(DiscoveryJob, job_id)
+        threshold = job.min_relevance if job is not None else 60
+        await bump(
+            session,
+            job_id,
+            relevant_servers=1 if outcome.relevance_score >= threshold else 0,
+        )
+
     return TaskResult(
         ok=True,
         counts={
@@ -120,12 +134,13 @@ def classify_server(
     occupation_id: int | None = None,
     query: str | None = None,
     target_country: str | None = None,
+    job_id: int | None = None,
 ) -> dict[str, Any]:
     """Celery entry point for :func:`classify_server_for`."""
     del self
     return with_session(
         lambda session: classify_server_for(
-            session, server_id, occupation_id, query, target_country
+            session, server_id, occupation_id, query, target_country, job_id
         )
     ).to_dict()
 

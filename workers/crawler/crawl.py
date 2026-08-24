@@ -16,11 +16,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.core.logging import get_logger
 from backend.models.discovery import SearchResult
 from backend.models.logs import CrawlerLog
+from backend.services.discovery.orchestrator import bump
 from sources.crawler.browser import BrowserRenderer, check_availability, should_render
 from sources.crawler.fetcher import FetchOutcome, PageFetcher
 from sources.crawler.parser import parse_page
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
+from workers.discord.extract import extract_from_result
 
 logger = get_logger(__name__)
 
@@ -84,7 +86,10 @@ async def fetch_page_for(session: AsyncSession, result_id: int) -> TaskResult:
         if page.description and not result.snippet:
             result.snippet = page.description
 
+        await bump(session, result.job_id, pages_crawled=1)
         await session.flush()
+
+        extract_from_result.delay(result.id)
 
         return TaskResult(
             ok=True,

@@ -19,6 +19,7 @@ from sources.discord.validator import (
 )
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
+from workers.classification.classify import classify_server
 
 logger = get_logger(__name__)
 
@@ -66,6 +67,13 @@ async def validate_invite_for(session: AsyncSession, invite_id: int) -> TaskResu
             merged_into = await _apply_metadata(session, server, result, invite)
 
     await session.flush()
+
+    # Classify the surviving record. When this invite's community was merged
+    # away, the target is what needs scoring — classifying the merged-away row
+    # would write scores nobody reads.
+    target_id = merged_into or invite.server_id
+    if target_id is not None and result.status is InviteStatus.VALID:
+        classify_server.delay(target_id)
 
     return TaskResult(
         ok=True,

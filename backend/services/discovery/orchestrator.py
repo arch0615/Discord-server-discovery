@@ -1,0 +1,221 @@
+"""Discovery job lifecycle (use cases UC-09, UC-40, UC-43).
+
+The pipeline is a chain of stages, each queuing the next as it produces work:
+
+    queries -> search -> crawl -> extract -> validate -> classify
+
+Chained rather than orchestrated centrally. A central coordinator would have to
+hold state for the whole run and would become a single point of failure across
+minutes of external calls; letting each stage queue the next means a stage that
+fails costs only its own item, and the job's progress is whatever the counters
+say rather than whatever a coordinator believed.
+
+The counters are therefore the job's real state, and they are incremented
+atomically — several workers report progress on the same job concurrently.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import UTC, datetime
+
+from sqlalchemy import update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.core.enums import JobStatus, SourceType
+from backend.core.errors import ConflictError, NotFoundError
+from backend.core.logging import get_logger
+from backend.models.discovery import DiscoveryJob
+from backend.repositories.occupation import OccupationRepository
+from backend.schemas.discovery import DiscoveryStartRequest
+from backend.services.discovery.query_service import QueryService
+
+logger = get_logger(__name__)
+
+#: Counter fields a stage may increment. An allowlist, so a typo in a stage
+#: cannot silently write to an unrelated column.
+COUNTERS = frozenset(
+    {
+        "queries_processed",
+        "search_results",
+        "pages_crawled",
+        "invites_found",
+        "unique_servers",
+        "relevant_servers",
+        "duplicates_skipped",
+        "errors",
+    }
+)
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedJob:
+    """A job ready to run, with the queries it will execute."""
+
+    job: DiscoveryJob
+    query_ids: list[int]
+    generated: int
+    skipped_recent: int
+
+
+class DiscoveryOrchestrator:
+    """Creates and steers discovery jobs."""
+
+    def __init__(self, session: AsyncSession) -> None:
+        self.session = session
+
+    async def prepare(self, request: DiscoveryStartRequest) -> PreparedJob:
+        """Create a job and work out what it will search for.
+
+        Query generation happens here rather than in a worker so the operator
+        gets immediate feedback: a job that would run zero queries — because
+        every one ran recently — is worth saying so at launch rather than
+        completing in silence a minute later.
+        """
+        occupation = await OccupationRepository(self.session).get(request.occupation_id)
+        if occupation is None:
+            raise NotFoundError(f"No occupation with id {request.occupation_id}.")
+        if not occupation.active:
+            raise ConflictError(
+                f"{occupation.name} is inactive. Reactivate it before running "
+                "discovery against it."
+            )
+
+        job = DiscoveryJob(
+            status=JobStatus.QUEUED,
+            occupation_id=occupation.id,
+            country=request.country,
+            language=request.language,
+            sources=[source.value for source in request.sources],
+            max_queries=request.max_queries,
+            min_relevance=request.min_relevance,
+            triggered_by="manual",
+        )
+        self.session.add(job)
+        await self.session.flush()
+
+        service = QueryService(self.session)
+        generated = await service.generate_for_occupation(
+            occupation.id,
+            country=request.country,
+            language=request.language,
+            source_type=SourceType.SEARCH_ENGINE,
+        )
+        rows, _ = await service.persist(
+            occupation.id,
+            generated,
+            country=request.country,
+            language=request.language,
+        )
+        due, skipped = service.select_due(
+            rows, limit=request.max_queries, force=request.force_refresh
+        )
+
+        job.queries_total = len(due)
+        await self.session.flush()
+
+        logger.info(
+            "Prepared discovery job",
+            extra={
+                "job_id": job.id,
+                "occupation_id": occupation.id,
+                "generated": len(generated),
+                "queued": len(due),
+                "skipped_recent": skipped,
+            },
+        )
+
+        return PreparedJob(
+            job=job,
+            query_ids=[row.id for row in due],
+            generated=len(generated),
+            skipped_recent=skipped,
+        )
+
+    async def mark_running(self, job: DiscoveryJob) -> None:
+        job.status = JobStatus.RUNNING
+        job.started_at = datetime.now(UTC)
+        await self.session.flush()
+
+    async def stop(self, job_id: int) -> DiscoveryJob:
+        """Stop a running job (use case UC-43).
+
+        Queued work is not cancelled — a task already on the broker will still
+        run — but the job stops accepting new stages, and everything discovered
+        so far is kept. Cancelling in-flight work would risk leaving a community
+        half-written.
+        """
+        job = await self.session.get(DiscoveryJob, job_id)
+        if job is None:
+            raise NotFoundError(f"No discovery job with id {job_id}.")
+
+        if job.status in {JobStatus.COMPLETED, JobStatus.FAILED, JobStatus.STOPPED}:
+            return job
+
+        job.status = JobStatus.STOPPED
+        job.completed_at = datetime.now(UTC)
+        await self.session.flush()
+        logger.info("Stopped discovery job", extra={"job_id": job.id})
+        return job
+
+    async def complete_if_finished(self, job_id: int) -> DiscoveryJob | None:
+        """Mark a job complete once every query has been processed.
+
+        Called by the last stage of each item rather than polled. A job whose
+        queries all reported is done, whatever happened downstream — a run where
+        every page turned out to be irrelevant still completed successfully.
+        """
+        job = await self.session.get(DiscoveryJob, job_id)
+        if job is None or job.status is not JobStatus.RUNNING:
+            return job
+
+        # Counters are written by other workers, so the session's copy may be
+        # behind. Completion is decided on what the database holds.
+        await self.session.refresh(job)
+
+        if job.queries_processed < job.queries_total:
+            return job
+
+        job.status = JobStatus.COMPLETED
+        job.completed_at = datetime.now(UTC)
+        await self.session.flush()
+        logger.info(
+            "Discovery job completed",
+            extra={
+                "job_id": job.id,
+                "unique_servers": job.unique_servers,
+                "relevant_servers": job.relevant_servers,
+            },
+        )
+        return job
+
+
+async def bump(session: AsyncSession, job_id: int | None, **increments: int) -> None:
+    """Add to a job's counters atomically.
+
+    Several workers report progress on one job at the same time. Reading a
+    counter, adding to it, and writing it back would lose updates under exactly
+    the concurrency this pipeline is built for, so the addition happens in the
+    database.
+    """
+    if job_id is None:
+        return
+
+    values = {
+        field: getattr(DiscoveryJob, field) + amount
+        for field, amount in increments.items()
+        if field in COUNTERS and amount
+    }
+    if not values:
+        return
+
+    await session.execute(
+        update(DiscoveryJob)
+        .where(DiscoveryJob.id == job_id)
+        # Without this the UPDATE runs but the session's own copy of the job
+        # keeps its old counters, so anything reading the job afterwards in the
+        # same session — completion checks, most importantly — decides against
+        # stale numbers.
+        .execution_options(synchronize_session="fetch")
+        .values(**values)
+    )

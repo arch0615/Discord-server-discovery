@@ -50,6 +50,11 @@ def build_schedule(settings: Settings | None = None) -> dict[str, dict[str, Any]
             "schedule": timedelta(hours=6),
             "options": {"queue": "server.deduplicate", "expires": 3600},
         },
+        "finalise-discovery-jobs": {
+            "task": "workers.discovery.finalise_jobs",
+            "schedule": timedelta(minutes=2),
+            "options": {"queue": "maintenance", "expires": 300},
+        },
         # --- Housekeeping ---
         "recover-stuck-jobs": {
             "task": "workers.maintenance.recover_stuck_jobs",

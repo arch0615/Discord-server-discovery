@@ -179,3 +179,27 @@ def celery_eager() -> Iterator[object]:
     )
     yield celery_app
     celery_app.conf.update(**previous)
+
+
+@pytest.fixture
+def no_enqueue(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Stop pipeline stages queueing the next one.
+
+    Each stage queues its successor in production. Under Celery's eager mode
+    that would run the entire chain inline, so a test of one stage would
+    silently exercise all of them. Tests that want the chain drive it
+    explicitly.
+    """
+    from workers.classification import classify
+    from workers.crawler import crawl
+    from workers.discord import extract, validate
+    from workers.discovery import search
+
+    for task in (
+        crawl.fetch_page,
+        extract.extract_from_result,
+        validate.validate_invite,
+        classify.classify_server,
+        search.run_query,
+    ):
+        monkeypatch.setattr(task, "delay", lambda *args, **kwargs: None)

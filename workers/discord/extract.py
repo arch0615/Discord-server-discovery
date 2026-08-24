@@ -12,11 +12,13 @@ from backend.core.logging import get_logger
 from backend.models.discovery import SearchResult
 from backend.models.server import DiscordInvite, DiscordServer, ServerSource
 from backend.services.discovery.deduplication import DeduplicationService
+from backend.services.discovery.orchestrator import bump
 from sources.crawler.fetcher import PageFetcher
 from sources.crawler.parser import parse_page
 from sources.discord.invites import extract_invites
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
+from workers.discord.validate import validate_invite
 
 logger = get_logger(__name__)
 
@@ -53,6 +55,7 @@ async def extract_from_result_for(session: AsyncSession, result_id: int) -> Task
 
     dedup = DeduplicationService(session)
     created_servers: list[int] = []
+    queued_invites: list[int] = []
     new_invites = 0
     known = 0
 
@@ -89,18 +92,33 @@ async def extract_from_result_for(session: AsyncSession, result_id: int) -> Task
             await session.flush()
             created_servers.append(server.id)
 
-        session.add(
-            DiscordInvite(
-                server_id=server.id,
-                invite_code=invite.code,
-                invite_url=invite.url,
-                status=InviteStatus.UNKNOWN,
-            )
+        record = DiscordInvite(
+            server_id=server.id,
+            invite_code=invite.code,
+            invite_url=invite.url,
+            status=InviteStatus.UNKNOWN,
         )
+        session.add(record)
+        await session.flush()
+        queued_invites.append(record.id)
+
         await _attach_source(session, server.id, result, invite.context)
         new_invites += 1
 
+    await bump(
+        session,
+        result.job_id,
+        invites_found=len(found),
+        unique_servers=len(created_servers),
+        duplicates_skipped=known,
+    )
     await session.flush()
+
+    # Only genuinely new invites are validated. A known invite has already been
+    # resolved, and revalidating it here would spend the request budget this
+    # pipeline guards most carefully.
+    for invite_id in queued_invites:
+        validate_invite.delay(invite_id)
 
     return TaskResult(
         ok=True,

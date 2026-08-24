@@ -8,11 +8,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.logging import get_logger
 from backend.models.discovery import SearchQuery
+from backend.services.discovery.orchestrator import bump
 from backend.services.discovery.query_service import QueryService
 from backend.services.discovery.search_service import SearchService, run_query_safely
 from sources.search.brave import BraveSearchProvider
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
+from workers.crawler.crawl import fetch_page
 
 logger = get_logger(__name__)
 
@@ -55,6 +57,19 @@ async def run_query_for(
         stored, returned, error = await run_query_safely(service, query, job_id=job_id)
 
         await QueryService(session).record_run(query, result_count=returned, servers_found=0)
+
+        await bump(
+            session,
+            job_id,
+            queries_processed=1,
+            search_results=returned,
+            errors=1 if error else 0,
+        )
+
+        # Each stage queues the next rather than a coordinator driving them, so
+        # a stage that fails costs only its own item.
+        for row in stored:
+            fetch_page.delay(row.id)
 
         return TaskResult(
             ok=error is None,
