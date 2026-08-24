@@ -19,14 +19,27 @@ relevance, and presents them in a single dashboard.
 
 ## Status
 
-Under active development, built phase by phase against the specification documents in
-this repository. See [`work schedule.txt`](docs/spec/work%20schedule.txt) for the phase plan and
-[`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) for development rules.
+All thirty phases of [`work schedule.txt`](docs/spec/work%20schedule.txt) are built:
+frontend, backend, the discovery pipeline, its sources, export, observability,
+tests, containers, the reverse proxy, CI, deployment, and hardening.
+[`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) records the decisions that were not
+settled by the specification, and why.
 
-| Phase | Area | State |
-|-------|------|-------|
-| 1 | Repository & base environment | In progress |
-| 2–30 | Frontend → backend → discovery → deployment | Planned |
+| Layer | State |
+|-------|-------|
+| Frontend (Next.js, TanStack Query, Recharts) | Built — 48 component tests |
+| Backend (FastAPI, SQLAlchemy, Alembic) | Built — 911 tests |
+| Discovery pipeline (Celery, eight queues) | Built |
+| Sources (Brave, Reddit, two directories) | Built — see [`docs/SOURCES.md`](docs/SOURCES.md) |
+| End-to-end (Playwright) | Built — 15 tests over the whole workflow |
+| Containers, proxy, CI, deployment | Built — see [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) |
+
+What is **not** done: the Docker images and the Nginx configuration have never
+been built or started, because the environment this was developed in has no
+Docker. Everything about them that can be checked without it is checked, in CI
+and by tests — the compose files parse, the Dockerfile paths exist, the queue
+names match the code, the Nginx template passes `nginx -t` after substitution —
+but the first real `docker compose up` will be the first real one.
 
 ---
 
@@ -113,6 +126,17 @@ uv sync                      # creates .venv and installs backend dependencies
 cd frontend && npm install && cd ..
 ```
 
+### Or with Docker
+
+```bash
+cp .env.example .env          # works with no API keys at all
+docker compose up --build     # http://localhost:3000
+```
+
+Sources without credentials report themselves unconfigured on the Sources page
+rather than failing, and a discovery run refuses to start with a readable
+message instead of running and finding nothing.
+
 ### Running the frontend
 
 ```bash
@@ -128,6 +152,8 @@ npm run dev                        # http://localhost:3000
 | `npm run start` | Serve a production build |
 | `npm run lint` | ESLint |
 | `npm run typecheck` | `tsc --noEmit` |
+| `npm run test` | Component tests (Vitest, React Testing Library) |
+| `npm run e2e` | End-to-end tests (Playwright, against a running stack) |
 
 The frontend reads `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_APP_NAME` from
 `frontend/.env.local`. These are inlined into the browser bundle at build time,
@@ -219,6 +245,10 @@ uv run uvicorn backend.main:app --reload       # http://localhost:8000
 | `uv run alembic revision --autogenerate -m "..."` | Generate a migration from model changes |
 | `uv run python scripts/create_user.py --email you@example.com` | Create an operator account |
 | `uv run python scripts/seed.py` | Load reference data (idempotent) |
+| `uv run python scripts/seed_demo.py` | Load fabricated sample communities, so a fresh install has something to look at |
+| `uv run python scripts/seed_demo.py --clear` | Remove them again |
+| `scripts/backup.sh` | Dump the database, restore the dump to verify it, prune old ones |
+| `sudo scripts/provision.sh` | Prepare an Ubuntu host (Docker, firewall, service user) |
 
 Migrations resolve their target database in this order: a URL set explicitly on
 the Alembic config, then `ALEMBIC_DATABASE_URL`, then the application settings —
