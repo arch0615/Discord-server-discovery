@@ -203,3 +203,27 @@ def no_enqueue(monkeypatch: pytest.MonkeyPatch) -> None:
         search.run_query,
     ):
         monkeypatch.setattr(task, "delay", lambda *args, **kwargs: None)
+
+
+@pytest.fixture(autouse=True)
+def _sources_configured(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Make the search sources look configured.
+
+    A discovery job now refuses to start when none of its sources have
+    credentials, which is right in production and would otherwise make every
+    pipeline test assert on that refusal instead of on the pipeline. Nothing
+    here reaches the network — the adapters themselves are stubbed per test.
+    """
+    monkeypatch.setenv("BRAVE_SEARCH_API_KEY", "test-key")
+    monkeypatch.setenv("REDDIT_CLIENT_ID", "test-id")
+    monkeypatch.setenv("REDDIT_CLIENT_SECRET", "test-secret")
+    # Pinned so that a test clearing the settings cache to change a source's
+    # configuration does not also rotate the signing key and invalidate the
+    # session cookie it is authenticating with.
+    monkeypatch.setenv("JWT_SECRET_KEY", "test-signing-key-not-used-anywhere-real")
+
+    from backend.core.config import get_settings
+
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()

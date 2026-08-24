@@ -16,14 +16,16 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import { useOccupations, useStartDiscovery } from "@/lib/api/hooks";
+import { useOccupations, useSources, useStartDiscovery } from "@/lib/api/hooks";
 
-const SOURCES = [
-  { value: "search_engine", label: "Search API", hint: "Paid and quota-limited" },
-  { value: "reddit", label: "Reddit", hint: "Where invites are most often shared" },
-  { value: "directory", label: "Discord directories", hint: "Public listing sites" },
-  { value: "forum", label: "Forums", hint: "Community message boards" },
-] as const;
+const SOURCE_LABELS: Record<string, string> = {
+  search_engine: "Search API",
+  reddit: "Reddit",
+  directory: "Discord directories",
+  forum: "Forums",
+  website: "Websites",
+  manual: "Manual entry",
+};
 
 const COUNTRIES = [
   "United States",
@@ -34,7 +36,13 @@ const COUNTRIES = [
   "New Zealand",
 ] as const;
 
-const LANGUAGES = ["English", "Spanish", "Portuguese", "French", "German"] as const;
+const LANGUAGES = [
+  "English",
+  "Spanish",
+  "Portuguese",
+  "French",
+  "German",
+] as const;
 
 const ANY = "__any__";
 
@@ -42,6 +50,7 @@ const ANY = "__any__";
 export function DiscoveryForm() {
   const router = useRouter();
   const occupations = useOccupations(true);
+  const catalogue = useSources();
   const start = useStartDiscovery();
 
   const [occupationId, setOccupationId] = useState("");
@@ -52,11 +61,25 @@ export function DiscoveryForm() {
   const [minRelevance, setMinRelevance] = useState("60");
   const [forceRefresh, setForceRefresh] = useState(false);
 
+  // Sources that can answer a query at all. A crawled-only source has no
+  // place in a launch form, and an unconfigured one is shown but disabled so
+  // the operator learns why rather than being refused after pressing start.
+  const selectable = (catalogue.data ?? []).filter(
+    (source) => source.searchable,
+  );
+  const available = selectable.filter((source) => source.available);
+
+  // Drop a pre-selected source the deployment cannot actually run, so the
+  // default selection never produces a launch that is refused.
+  const chosen = sources.filter((entry) =>
+    available.some((source) => source.source_type === entry),
+  );
+
   const queries = Number(maxQueries);
   const relevance = Number(minRelevance);
   const valid =
     occupationId !== "" &&
-    sources.length > 0 &&
+    chosen.length > 0 &&
     Number.isFinite(queries) &&
     queries >= 1 &&
     queries <= 500 &&
@@ -74,7 +97,7 @@ export function DiscoveryForm() {
             occupation_id: Number(occupationId),
             country: country === ANY ? undefined : country,
             language: language === ANY ? undefined : language,
-            sources,
+            sources: chosen,
             max_queries: queries,
             min_relevance: relevance,
             force_refresh: forceRefresh,
@@ -85,10 +108,7 @@ export function DiscoveryForm() {
         );
       }}
     >
-      <Section
-        title="Target"
-        description="What this run is looking for."
-      >
+      <Section title="Target" description="What this run is looking for.">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <Field label="Occupation" htmlFor="occupation" required>
             <Select value={occupationId} onValueChange={setOccupationId}>
@@ -149,32 +169,46 @@ export function DiscoveryForm() {
         description="Each runs independently. One failing does not stop the others."
       >
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          {SOURCES.map((source) => (
+          {selectable.map((source) => (
             <label
-              key={source.value}
-              className="border-border hover:bg-surface-secondary flex cursor-pointer items-start gap-3 rounded-control border p-3"
+              key={source.source_type}
+              aria-disabled={!source.available}
+              className={
+                source.available
+                  ? "border-border hover:bg-surface-secondary flex cursor-pointer items-start gap-3 rounded-control border p-3"
+                  : "border-border flex cursor-not-allowed items-start gap-3 rounded-control border p-3 opacity-60"
+              }
             >
               <Checkbox
-                checked={sources.includes(source.value)}
+                checked={sources.includes(source.source_type)}
+                disabled={!source.available}
                 onCheckedChange={(checked) =>
                   setSources((current) =>
                     checked
-                      ? [...current, source.value]
-                      : current.filter((entry) => entry !== source.value),
+                      ? [...current, source.source_type]
+                      : current.filter((entry) => entry !== source.source_type),
                   )
                 }
                 className="mt-0.5"
               />
               <span>
-                <span className="block text-table font-medium">{source.label}</span>
+                <span className="block text-table font-medium">
+                  {SOURCE_LABELS[source.source_type] ?? source.name}
+                </span>
                 <span className="text-foreground-muted block text-caption">
-                  {source.hint}
+                  {/* An unavailable source says why, rather than looking broken. */}
+                  {source.reason ?? source.description}
                 </span>
               </span>
             </label>
           ))}
         </div>
-        {sources.length === 0 ? (
+        {catalogue.isPending ? null : available.length === 0 ? (
+          <p className="text-danger-foreground mt-2 text-caption">
+            No source is configured, so a run would have nothing to search. Add
+            credentials for at least one source.
+          </p>
+        ) : chosen.length === 0 ? (
           <p className="text-danger-foreground mt-2 text-caption">
             Select at least one source.
           </p>
@@ -290,7 +324,9 @@ function Field({
     <div className="space-y-1.5">
       <label htmlFor={htmlFor} className="block text-table font-medium">
         {label}
-        {required ? <span className="text-foreground-muted"> (required)</span> : null}
+        {required ? (
+          <span className="text-foreground-muted"> (required)</span>
+        ) : null}
       </label>
       {children}
     </div>

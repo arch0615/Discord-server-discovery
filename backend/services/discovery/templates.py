@@ -15,6 +15,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from enum import StrEnum
 
+from backend.core.enums import SourceType
+
 
 class Slot(StrEnum):
     """A placeholder a template can require."""
@@ -192,3 +194,17 @@ TEMPLATES: tuple[QueryTemplate, ...] = (
 def enabled_templates() -> tuple[QueryTemplate, ...]:
     """Templates that run by default."""
     return tuple(template for template in TEMPLATES if template.enabled)
+
+
+def templates_for(source_type: SourceType) -> tuple[QueryTemplate, ...]:
+    """The templates that make sense for one source.
+
+    A `site:` operator is a web-search feature. Sending `site:reddit.com "x"
+    discord` to Reddit's own search asks it for posts containing the literal
+    text "site:reddit.com", which returns nothing — so the site-scoped shapes
+    are dropped for every source that is not a general search engine.
+    """
+    templates = enabled_templates()
+    if source_type is SourceType.SEARCH_ENGINE:
+        return templates
+    return tuple(template for template in templates if "site-scoped" not in template.tags)

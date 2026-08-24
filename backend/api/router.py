@@ -19,6 +19,7 @@ from backend.api.routes import (
     occupations,
     queries,
     servers,
+    sources,
 )
 
 api_router = APIRouter(prefix="/api")
@@ -30,3 +31,4 @@ api_router.include_router(queries.router)
 api_router.include_router(servers.router)
 api_router.include_router(discovery.router)
 api_router.include_router(exports.router)
+api_router.include_router(sources.router)

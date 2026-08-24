@@ -38,11 +38,14 @@ export function useRevalidateServerDetail(id: number) {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: () => api.post<{ message: string }>(`/api/servers/${id}/revalidate`),
+    mutationFn: () =>
+      api.post<{ message: string }>(`/api/servers/${id}/revalidate`),
     onSuccess: () => {
       // Validation is queued, not done. Refetching immediately would show the
       // old status; the operator refreshes when they want the outcome.
-      void queryClient.invalidateQueries({ queryKey: queryKeys.servers.detail(id) });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.servers.detail(id),
+      });
     },
   });
 }

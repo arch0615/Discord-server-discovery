@@ -25,10 +25,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.core.enums import JobStatus, SourceType
 from backend.core.errors import ConflictError, NotFoundError
 from backend.core.logging import get_logger
-from backend.models.discovery import DiscoveryJob
+from backend.models.discovery import DiscoveryJob, SearchQuery
 from backend.repositories.occupation import OccupationRepository
 from backend.schemas.discovery import DiscoveryStartRequest
 from backend.services.discovery.query_service import QueryService
+from sources.registry import configured_source_types, searchable_source_types
 
 logger = get_logger(__name__)
 
@@ -95,21 +96,50 @@ class DiscoveryOrchestrator:
         await self.session.flush()
 
         service = QueryService(self.session)
-        generated = await service.generate_for_occupation(
-            occupation.id,
-            country=request.country,
-            language=request.language,
-            source_type=SourceType.SEARCH_ENGINE,
+
+        # Only sources that can answer a query and are actually configured.
+        # Generating queries for a source with no credentials would queue work
+        # that nothing will ever run, and report a query budget the job cannot
+        # spend (use case UC-42).
+        usable = configured_source_types(
+            source for source in request.sources if source in searchable_source_types()
         )
-        rows, _ = await service.persist(
-            occupation.id,
-            generated,
-            country=request.country,
-            language=request.language,
-        )
-        due, skipped = service.select_due(
-            rows, limit=request.max_queries, force=request.force_refresh
-        )
+        if not usable:
+            # Refused at launch rather than recorded as a job that completed
+            # with nothing. The operator can fix the configuration and start
+            # again, and no empty run is left in the history to explain later.
+            names = ", ".join(source.value for source in request.sources)
+            raise ConflictError(
+                f"None of the selected sources ({names}) are configured and able "
+                "to run queries. Add the missing credentials, or choose a "
+                "different source."
+            )
+
+        due: list[SearchQuery] = []
+        generated_total = 0
+        skipped_total = 0
+
+        for source_type, budget in _split_budget(usable, request.max_queries).items():
+            generated = await service.generate_for_occupation(
+                occupation.id,
+                country=request.country,
+                language=request.language,
+                source_type=source_type,
+            )
+            rows, _ = await service.persist(
+                occupation.id,
+                generated,
+                country=request.country,
+                language=request.language,
+                source_type=source_type,
+            )
+            selected, skipped = service.select_due(
+                rows, limit=budget, force=request.force_refresh
+            )
+
+            generated_total += len(generated)
+            skipped_total += skipped
+            due.extend(selected)
 
         job.queries_total = len(due)
         await self.session.flush()
@@ -119,17 +149,18 @@ class DiscoveryOrchestrator:
             extra={
                 "job_id": job.id,
                 "occupation_id": occupation.id,
-                "generated": len(generated),
+                "sources": [source.value for source in usable],
+                "generated": generated_total,
                 "queued": len(due),
-                "skipped_recent": skipped,
+                "skipped_recent": skipped_total,
             },
         )
 
         return PreparedJob(
             job=job,
             query_ids=[row.id for row in due],
-            generated=len(generated),
-            skipped_recent=skipped,
+            generated=generated_total,
+            skipped_recent=skipped_total,
         )
 
     async def mark_running(self, job: DiscoveryJob) -> None:
@@ -188,6 +219,23 @@ class DiscoveryOrchestrator:
             },
         )
         return job
+
+
+def _split_budget(sources: list[SourceType], total: int) -> dict[SourceType, int]:
+    """Divide a job's query budget across its sources.
+
+    Evenly, with the remainder going to the earliest sources rather than being
+    dropped: a budget of 5 across 2 sources must run 5 queries, not 4. A job
+    with no usable source gets an empty plan, which the caller reports as
+    "nothing was due" rather than starting a job with nothing to do.
+    """
+    if not sources:
+        return {}
+
+    share, remainder = divmod(total, len(sources))
+    return {
+        source: share + (1 if index < remainder else 0) for index, source in enumerate(sources)
+    }
 
 
 async def bump(session: AsyncSession, job_id: int | None, **increments: int) -> None:

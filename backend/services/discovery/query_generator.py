@@ -22,7 +22,7 @@ from backend.models.occupation import Keyword, Occupation
 from backend.services.discovery.templates import (
     QueryTemplate,
     Slot,
-    enabled_templates,
+    templates_for,
 )
 
 # Terms that qualify a query rather than carrying it. Combining every one with
@@ -88,7 +88,9 @@ class QueryGenerator:
         templates: tuple[QueryTemplate, ...] | None = None,
         source_type: SourceType = SourceType.SEARCH_ENGINE,
     ) -> None:
-        self.templates = templates if templates is not None else enabled_templates()
+        # Templates default to the ones that suit this source: a site:
+        # operator is meaningless outside a general search engine.
+        self.templates = templates if templates is not None else templates_for(source_type)
         self.source_type = source_type
 
     def generate(

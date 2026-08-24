@@ -105,6 +105,27 @@ class Settings(BaseSettings):
     # an afternoon (use case UC-93). Zero disables the check.
     search_daily_request_limit: int = 1000
 
+    # ---------- Reddit ----------
+    # Reddit's documented API, reached with OAuth2 client credentials. There is
+    # an unauthenticated JSON endpoint, but using it programmatically is
+    # outside what Reddit supports, so the adapter reports itself unconfigured
+    # rather than falling back to it (docs/CONVENTIONS.md section 9).
+    reddit_client_id: str = ""
+    reddit_client_secret: str = ""
+    # Reddit asks that a script identify its author so they can make contact
+    # before taking action against it. Sent as part of the User-Agent.
+    reddit_username: str = ""
+
+    # Reddit permits 100 requests per minute averaged over a ten-minute window
+    # for OAuth clients. The default leaves headroom for that average.
+    reddit_requests_per_minute: int = 60
+    reddit_max_concurrent: int = 2
+    reddit_timeout_seconds: int = 20
+    reddit_daily_request_limit: int = 2000
+    # Subreddits searched when a query does not name one. Occupation-specific
+    # communities are where invites are actually shared.
+    reddit_default_subreddits: list[str] = []
+
     # ---------- Redis ----------
     redis_host: str = "localhost"
     redis_port: int = 6379

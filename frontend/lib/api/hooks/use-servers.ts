@@ -56,9 +56,12 @@ export function useRevalidateServer() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (id: number) => api.post<DiscordServer>(`/api/servers/${id}/revalidate`),
+    mutationFn: (id: number) =>
+      api.post<DiscordServer>(`/api/servers/${id}/revalidate`),
     onSuccess: (_data, id) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.servers.detail(id) });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.servers.detail(id),
+      });
       void queryClient.invalidateQueries({ queryKey: queryKeys.servers.all });
     },
   });

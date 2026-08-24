@@ -11,7 +11,9 @@ export function useDiscoveryJobs(pageSize = 20) {
   return useQuery({
     queryKey: [...queryKeys.discovery.jobs, pageSize],
     queryFn: () =>
-      api.get<Page<DiscoveryJob>>("/api/discovery/jobs", { page_size: pageSize }),
+      api.get<Page<DiscoveryJob>>("/api/discovery/jobs", {
+        page_size: pageSize,
+      }),
     // A running job's counters change constantly; the history list is how an
     // operator watches without opening each job.
     refetchInterval: 10_000,
@@ -65,10 +67,15 @@ export function useStopDiscovery() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: (id: number) => api.post<DiscoveryJob>(`/api/discovery/jobs/${id}/stop`),
+    mutationFn: (id: number) =>
+      api.post<DiscoveryJob>(`/api/discovery/jobs/${id}/stop`),
     onSuccess: (_data, id) => {
-      void queryClient.invalidateQueries({ queryKey: queryKeys.discovery.job(id) });
-      void queryClient.invalidateQueries({ queryKey: queryKeys.discovery.jobs });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.discovery.job(id),
+      });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.discovery.jobs,
+      });
     },
   });
 }

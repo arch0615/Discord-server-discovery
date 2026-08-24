@@ -27,7 +27,8 @@ export function useDiscoveryActivity(days = 30) {
 export function useServersByOccupation() {
   return useQuery({
     queryKey: queryKeys.dashboard.byOccupation,
-    queryFn: () => api.get<readonly CategoryCount[]>("/api/dashboard/by-occupation"),
+    queryFn: () =>
+      api.get<readonly CategoryCount[]>("/api/dashboard/by-occupation"),
   });
 }
 
@@ -35,7 +36,8 @@ export function useServersByOccupation() {
 export function useServersBySource() {
   return useQuery({
     queryKey: queryKeys.dashboard.bySource,
-    queryFn: () => api.get<readonly CategoryCount[]>("/api/dashboard/by-source"),
+    queryFn: () =>
+      api.get<readonly CategoryCount[]>("/api/dashboard/by-source"),
   });
 }
 
@@ -43,7 +45,8 @@ export function useServersBySource() {
 export function useServersByCountry() {
   return useQuery({
     queryKey: queryKeys.dashboard.byCountry,
-    queryFn: () => api.get<readonly CategoryCount[]>("/api/dashboard/by-country"),
+    queryFn: () =>
+      api.get<readonly CategoryCount[]>("/api/dashboard/by-country"),
   });
 }
 
@@ -52,6 +55,8 @@ export function useRelevanceDistribution() {
   return useQuery({
     queryKey: queryKeys.dashboard.relevanceDistribution,
     queryFn: () =>
-      api.get<readonly CategoryCount[]>("/api/dashboard/relevance-distribution"),
+      api.get<readonly CategoryCount[]>(
+        "/api/dashboard/relevance-distribution",
+      ),
   });
 }

@@ -13,6 +13,7 @@ from backend.models.discovery import SearchResult
 from backend.models.server import DiscordInvite, DiscordServer, ServerSource
 from backend.services.discovery.deduplication import DeduplicationService
 from backend.services.discovery.orchestrator import bump
+from sources.crawler import cache as page_cache
 from sources.crawler.fetcher import PageFetcher
 from sources.crawler.parser import parse_page
 from sources.discord.invites import extract_invites
@@ -38,16 +39,23 @@ async def extract_from_result_for(session: AsyncSession, result_id: int) -> Task
     if result is None:
         return TaskResult.empty(f"No search result with id {result_id}")
 
-    fetcher = PageFetcher()
-    try:
-        fetched = await fetcher.fetch(result.url)
-    finally:
-        await fetcher.close()
+    # The crawl stage has normally just parsed this page. Re-fetching it would
+    # mean two requests to every site for one page, which is both wasteful and
+    # worse etiquette than the sources deserve (docs/CONVENTIONS.md section 9).
+    page = await page_cache.load(result.url)
 
-    if not fetched.ok or fetched.html is None:
-        return TaskResult(ok=True, counts={"invites_found": 0}, ids=[])
+    if page is None:
+        fetcher = PageFetcher()
+        try:
+            fetched = await fetcher.fetch(result.url)
+        finally:
+            await fetcher.close()
 
-    page = parse_page(fetched.html, fetched.final_url or result.url)
+        if not fetched.ok or fetched.html is None:
+            return TaskResult(ok=True, counts={"invites_found": 0}, ids=[])
+
+        page = parse_page(fetched.html, fetched.final_url or result.url)
+
     found = extract_invites(text=page.text, links=page.links, link_text=page.link_text)
 
     if not found:

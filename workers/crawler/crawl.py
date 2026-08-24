@@ -17,6 +17,7 @@ from backend.core.logging import get_logger
 from backend.models.discovery import SearchResult
 from backend.models.logs import CrawlerLog
 from backend.services.discovery.orchestrator import bump
+from sources.crawler import cache as page_cache
 from sources.crawler.browser import BrowserRenderer, check_availability, should_render
 from sources.crawler.fetcher import FetchOutcome, PageFetcher
 from sources.crawler.parser import parse_page
@@ -85,6 +86,11 @@ async def fetch_page_for(session: AsyncSession, result_id: int) -> TaskResult:
             result.title = page.title[:500]
         if page.description and not result.snippet:
             result.snippet = page.description
+
+        # Hand the parsed page to the extraction stage rather than making it
+        # fetch the same URL again. Best-effort: a miss there falls back to a
+        # fetch, so a Redis outage costs a request, not a result.
+        await page_cache.store(result.url, page)
 
         await bump(session, result.job_id, pages_crawled=1)
         await session.flush()

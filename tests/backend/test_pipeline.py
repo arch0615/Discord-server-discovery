@@ -421,3 +421,98 @@ async def test_stopping_a_finished_job_is_a_no_op(db_session: AsyncSession) -> N
     result = await DiscoveryOrchestrator(db_session).stop(job.id)
 
     assert result.status is JobStatus.COMPLETED
+
+
+# ---------------------------------------------------------------------------
+# Stage handoff
+# ---------------------------------------------------------------------------
+
+
+async def test_a_page_is_fetched_once_across_crawl_and_extract(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, _mocked_world: None
+) -> None:
+    """Extraction reads what the crawl stage parsed instead of re-fetching.
+
+    Two requests to every site for one page is both wasted budget and worse
+    etiquette than the sources deserve (docs/CONVENTIONS.md section 9).
+    """
+    from fakeredis import aioredis
+
+    from sources.crawler import fetcher as fetcher_module
+    from sources.crawler import robots as robots_module
+
+    # One instance, not one per call: a fresh client per lookup would be a
+    # fresh empty store, and the test would pass against a cache that never hit.
+    redis = aioredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr("backend.core.redis.get_client", lambda: redis)
+
+    page_fetches = 0
+
+    def counting_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal page_fetches
+        if request.url.path == "/robots.txt":
+            return httpx.Response(200, text="User-agent: *\nAllow: /\n")
+        page_fetches += 1
+        return httpx.Response(200, text=LISTING_PAGE, headers={"content-type": "text/html"})
+
+    def build_counting_client(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
+        return httpx.AsyncClient(transport=httpx.MockTransport(counting_handler))
+
+    monkeypatch.setattr(fetcher_module, "build_client", build_counting_client)
+    monkeypatch.setattr(robots_module, "build_client", build_counting_client)
+
+    occupation = await _occupation(db_session)
+    started = await start_discovery_for(
+        db_session,
+        {
+            "occupation_id": occupation.id,
+            "sources": ["search_engine"],
+            "max_queries": 1,
+            "min_relevance": 60,
+        },
+    )
+    query = (await db_session.execute(select(SearchQuery).limit(1))).scalar_one()
+    search = await run_query_for(db_session, query.id, started.ids[0])
+    result_id = search.ids[0]
+
+    await fetch_page_for(db_session, result_id)
+    assert page_fetches == 1
+
+    extract = await extract_from_result_for(db_session, result_id)
+
+    assert page_fetches == 1, "extraction re-fetched a page the crawl stage had"
+    assert extract.counts["invites_found"] == 1
+
+
+async def test_extraction_still_works_without_the_cache(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, _mocked_world: None
+) -> None:
+    """A cache miss must fall back to fetching, not lose the page.
+
+    Redis being unavailable should cost a request, never a result.
+    """
+    monkeypatch.setattr("sources.crawler.cache.cache_get", _missing)
+
+    occupation = await _occupation(db_session)
+    started = await start_discovery_for(
+        db_session,
+        {
+            "occupation_id": occupation.id,
+            "sources": ["search_engine"],
+            "max_queries": 1,
+            "min_relevance": 60,
+        },
+    )
+    query = (await db_session.execute(select(SearchQuery).limit(1))).scalar_one()
+    search = await run_query_for(db_session, query.id, started.ids[0])
+    result_id = search.ids[0]
+
+    await fetch_page_for(db_session, result_id)
+    extract = await extract_from_result_for(db_session, result_id)
+
+    assert extract.counts["invites_found"] == 1
+    assert extract.counts["servers_created"] == 1
+
+
+async def _missing(_name: str, _client: object | None = None) -> None:
+    return None

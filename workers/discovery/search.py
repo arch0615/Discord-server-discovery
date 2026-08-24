@@ -11,7 +11,7 @@ from backend.models.discovery import SearchQuery
 from backend.services.discovery.orchestrator import bump
 from backend.services.discovery.query_service import QueryService
 from backend.services.discovery.search_service import SearchService, run_query_safely
-from sources.search.brave import BraveSearchProvider
+from sources.registry import provider_for
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
 from workers.crawler.crawl import fetch_page
@@ -51,7 +51,15 @@ async def run_query_for(
     if query is None:
         return TaskResult.empty(f"No search query with id {query_id}")
 
-    provider = BraveSearchProvider()
+    # The provider follows the query's own source, so a job that asked for
+    # Reddit runs its Reddit queries against Reddit rather than against
+    # whichever provider happened to be hard-coded here.
+    provider = provider_for(query.source_type)
+    if provider is None:
+        return TaskResult.empty(
+            f"No adapter for source {query.source_type.value}; query {query_id} skipped"
+        )
+
     try:
         service = SearchService(session, provider)
         stored, returned, error = await run_query_safely(service, query, job_id=job_id)

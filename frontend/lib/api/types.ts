@@ -222,3 +222,23 @@ export interface ExportColumns {
   readonly columns: readonly string[];
   readonly max_rows: number;
 }
+
+/** One discovery source and whether a job can select it. */
+export interface Source {
+  readonly source_type: string;
+  readonly name: string;
+  readonly description: string;
+  readonly searchable: boolean;
+  readonly configured: boolean;
+  readonly available: boolean;
+  readonly reason: string | null;
+}
+
+/** One adapter's live operational state. */
+export interface SourceAdapterHealth {
+  readonly name: string;
+  readonly source_type: string;
+  readonly status: SourceStatus;
+  readonly detail: string | null;
+  readonly checked_at: string;
+}

@@ -75,6 +75,8 @@ export const queryKeys = {
   },
   sources: {
     all: ["sources"] as const,
+    catalogue: ["sources", "catalogue"] as const,
+    adapters: ["sources", "adapters"] as const,
     health: ["sources", "health"] as const,
   },
 } as const;
