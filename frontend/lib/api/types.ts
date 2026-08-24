@@ -136,6 +136,11 @@ export interface DiscordServerDetail extends DiscordServer {
 export interface DiscoveryJob {
   readonly id: number;
   readonly status: JobStatus;
+  /** Completion fraction 0-1, derived server-side from queries processed. */
+  readonly progress: number;
+  /** True once the job will not change again, so polling can stop. */
+  readonly is_terminal: boolean;
+  readonly sources: readonly string[];
   readonly occupation_id: number | null;
   readonly occupation_name: string | null;
   readonly country: string | null;

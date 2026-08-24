@@ -73,6 +73,16 @@ def create_celery(settings: Settings | None = None) -> Celery:
         # cheaper than hunting the leak.
         worker_max_tasks_per_child=500,
         broker_connection_retry_on_startup=True,
+        # Publishing happens inside API requests, where an unreachable broker
+        # must surface as an error the operator can act on rather than as a
+        # request that hangs. Celery's default policy spends about twenty
+        # seconds backing off; this bounds it to under a second.
+        task_publish_retry_policy={
+            "max_retries": 2,
+            "interval_start": 0.0,
+            "interval_step": 0.2,
+            "interval_max": 0.4,
+        },
         beat_schedule=build_schedule(settings),
         # Task modules, imported when a worker boots rather than when the app
         # object is built. Autodiscovery would import them during construction,
