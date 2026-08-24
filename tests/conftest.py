@@ -8,6 +8,7 @@ from collections.abc import AsyncIterator, Iterator
 import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from backend.core.config import Settings, get_settings
@@ -25,17 +26,33 @@ TEST_DATABASE_URL = os.environ.get(
 
 @pytest.fixture(autouse=True, scope="session")
 def _isolate_from_dotenv() -> Iterator[None]:
-    """Stop tests reading the developer's local .env file.
+    """Stop tests reading the developer's local configuration.
 
-    Without this, whatever happens to be in .env silently becomes the test
-    environment: a developer with DATABASE_URL set would see assertions about
-    URL assembly fail for reasons that have nothing to do with the code.
+    Two separate leaks, and blocking only the first is not enough:
+
+    * The .env file, which pydantic-settings reads by default.
+    * The process environment. Anyone who has run `set -a && . ./.env` in the
+      shell before running pytest — which is how the application is started
+      locally — exports every one of those values, and environment variables
+      take *higher* precedence than the file. That is not hypothetical: it
+      made the URL-assembly assertions fail with a password containing '@',
+      for reasons that had nothing to do with the code.
+
+    Anything the suite genuinely needs is set by a later fixture. Variables
+    that are not settings fields — TEST_DATABASE_URL among them — are left
+    alone.
     """
     original = Settings.model_config.get("env_file")
     Settings.model_config["env_file"] = None
+
+    owned = {name.upper() for name in Settings.model_fields}
+    removed = {name: os.environ.pop(name) for name in list(os.environ) if name in owned}
+
     get_settings.cache_clear()
     yield
+
     Settings.model_config["env_file"] = original
+    os.environ.update(removed)
     get_settings.cache_clear()
 
 
@@ -61,6 +78,11 @@ async def db_engine() -> AsyncIterator[object]:
     engine = create_async_engine(TEST_DATABASE_URL, poolclass=None)
     try:
         async with engine.begin() as connection:
+            # The search indexes are trigram GIN indexes, so the extension has
+            # to exist before the schema is created. The migration does this
+            # too; create_all does not run migrations, so it is repeated here
+            # rather than assumed.
+            await connection.execute(text("CREATE EXTENSION IF NOT EXISTS pg_trgm"))
             await connection.run_sync(Base.metadata.drop_all)
             await connection.run_sync(Base.metadata.create_all)
     except Exception as exc:  # pragma: no cover - environment problem, not a test failure

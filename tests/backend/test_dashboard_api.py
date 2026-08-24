@@ -295,3 +295,94 @@ async def test_a_perfect_score_is_excellent_not_uncounted(
 
     assert body[0]["value"] == 1
     assert sum(entry["value"] for entry in body) == 1
+
+
+# ---------------------------------------------------------------------------
+# Caching the whole-corpus breakdowns
+# ---------------------------------------------------------------------------
+
+
+import pytest  # noqa: E402
+from fakeredis import aioredis  # noqa: E402
+
+
+@pytest.fixture
+def redis(monkeypatch: pytest.MonkeyPatch) -> aioredis.FakeRedis:
+    """One client for the test, so a write is visible to the next read."""
+    client = aioredis.FakeRedis(decode_responses=True)
+    monkeypatch.setattr("backend.core.redis.get_client", lambda: client)
+    return client
+
+
+async def test_a_breakdown_is_computed_once_and_then_cached(
+    admin_client: AsyncClient,
+    db_session: AsyncSession,
+    redis: aioredis.FakeRedis,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """No index makes a whole-corpus count cheap; not repeating it does."""
+    del redis
+    await _server(db_session, name="A", country="United States")
+
+    from backend.services.dashboard import DashboardService
+
+    calls = 0
+    original = DashboardService._compute_by_country
+
+    async def counting(self: DashboardService) -> object:
+        nonlocal calls
+        calls += 1
+        return await original(self)
+
+    monkeypatch.setattr(DashboardService, "_compute_by_country", counting)
+
+    first = (await admin_client.get("/api/dashboard/by-country")).json()
+    second = (await admin_client.get("/api/dashboard/by-country")).json()
+
+    assert first == second == [{"label": "United States", "value": 1}]
+    assert calls == 1, "the second request recomputed the breakdown"
+
+
+async def test_an_unreadable_cache_entry_recomputes_rather_than_failing(
+    admin_client: AsyncClient, db_session: AsyncSession, redis: aioredis.FakeRedis
+) -> None:
+    """A payload from an older version must not take the dashboard down."""
+    await _server(db_session, name="A", country="Canada")
+
+    from backend.core.redis import key
+
+    await redis.set(key("cache", "dashboard:by-country"), "{not json")
+
+    response = await admin_client.get("/api/dashboard/by-country")
+
+    assert response.status_code == 200
+    assert response.json() == [{"label": "Canada", "value": 1}]
+
+
+async def test_a_cache_outage_is_a_miss_not_an_error(
+    admin_client: AsyncClient, db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Redis being down should cost speed, never correctness."""
+    await _server(db_session, name="A", country="Mexico")
+
+    def unavailable() -> object:
+        raise ConnectionError("redis is down")
+
+    monkeypatch.setattr("backend.core.redis.get_client", unavailable)
+
+    response = await admin_client.get("/api/dashboard/by-country")
+
+    assert response.status_code == 200
+    assert response.json() == [{"label": "Mexico", "value": 1}]
+
+
+async def test_the_headline_counters_are_not_cached(
+    admin_client: AsyncClient, db_session: AsyncSession, redis: aioredis.FakeRedis
+) -> None:
+    """They are cheap and they are what an operator watches during a run."""
+    del redis
+    before = (await admin_client.get("/api/dashboard/stats")).json()
+    await _server(db_session, name="New")
+    after = (await admin_client.get("/api/dashboard/stats")).json()
+
+    assert after["total_servers"] == before["total_servers"] + 1

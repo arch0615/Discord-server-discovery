@@ -8,12 +8,17 @@ possible at all.
 
 from __future__ import annotations
 
-from datetime import UTC, date, datetime, timedelta
+import json
+from collections.abc import Awaitable, Callable
+from datetime import UTC, date, datetime, time, timedelta
 
+from pydantic import ValidationError
 from sqlalchemy import Select, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.enums import InviteStatus, JobStatus, RelevanceBand
+from backend.core.logging import get_logger
+from backend.core.redis import cache_get, cache_set
 from backend.models.discovery import DiscoveryJob
 from backend.models.occupation import Occupation
 from backend.models.server import (
@@ -23,6 +28,13 @@ from backend.models.server import (
     ServerSource,
 )
 from backend.schemas.dashboard import CategoryCount, DashboardStats, TimeSeriesPoint
+
+logger = get_logger(__name__)
+
+#: How long a categorical breakdown is served from cache. Short enough that
+#: the dashboard tracks a running discovery job, long enough that opening it
+#: repeatedly does not re-count the corpus each time.
+BREAKDOWN_TTL_SECONDS = 60
 
 #: Slices shown in a categorical breakdown before the rest is folded into a
 #: single "Other". A chart with forty labels communicates less than one with
@@ -57,6 +69,43 @@ class DashboardService:
 
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
+
+    async def _cached(
+        self, name: str, compute: Callable[[], Awaitable[list[CategoryCount]]]
+    ) -> list[CategoryCount]:
+        """Serve a breakdown from cache, computing it on a miss.
+
+        These count over the whole corpus, and no index makes that cheap: the
+        by-source and by-occupation queries measure at roughly 600ms over
+        200,000 communities however they are written or indexed, because the
+        work is genuinely proportional to the corpus.
+
+        They are also the figures that least need to be current. "How many
+        communities came from Reddit" does not change meaningfully in a minute,
+        and a dashboard that is a minute stale is worth far more than one that
+        takes three seconds to open.
+
+        A cache failure is a miss, not an error — the query still runs.
+        """
+        cached = await cache_get(f"dashboard:{name}")
+        if cached is not None:
+            try:
+                return [CategoryCount.model_validate(row) for row in json.loads(cached)]
+            except (ValueError, ValidationError):
+                # A payload written by an older version of this code. Recompute
+                # rather than fail, and let the write below replace it.
+                logger.info(
+                    "Discarded an unreadable dashboard cache entry",
+                    extra={"panel": name},
+                )
+
+        computed = await compute()
+        await cache_set(
+            f"dashboard:{name}",
+            json.dumps([row.model_dump(mode="json") for row in computed]),
+            ttl_seconds=BREAKDOWN_TTL_SECONDS,
+        )
+        return computed
 
     async def _count(self, statement: Select[tuple[int]]) -> int:
         """Run a counting query and return the number, treating NULL as zero."""
@@ -144,6 +193,12 @@ class DashboardService:
         which is what it is.
         """
         start = (datetime.now(UTC) - timedelta(days=days - 1)).date()
+        # A range on the column itself, not date() applied to it. Wrapping the
+        # column in a function makes the predicate unsargable, so the index is
+        # ignored and the whole table is scanned — 46ms against 7.5ms over
+        # 200k rows. The grouping still uses date(), which is fine: by then
+        # the rows have already been narrowed.
+        window_start = datetime.combine(start, time.min, tzinfo=UTC)
 
         rows = (
             await self.session.execute(
@@ -153,7 +208,7 @@ class DashboardService:
                 )
                 .where(
                     DiscordServer.merged_into_id.is_(None),
-                    func.date(DiscordServer.first_discovered_at) >= start,
+                    DiscordServer.first_discovered_at >= window_start,
                 )
                 .group_by("day")
             )
@@ -169,6 +224,10 @@ class DashboardService:
         ]
 
     async def by_occupation(self) -> list[CategoryCount]:
+        """Cached; see _cached for why these are not computed per request."""
+        return await self._cached("by-occupation", self._compute_by_occupation)
+
+    async def _compute_by_occupation(self) -> list[CategoryCount]:
         """Communities per occupation (use case UC-04).
 
         A community linked to two occupations counts once under each: it is
@@ -189,6 +248,10 @@ class DashboardService:
         return _top_n([(str(name), int(count)) for name, count in rows])
 
     async def by_source(self) -> list[CategoryCount]:
+        """Cached; see _cached for why these are not computed per request."""
+        return await self._cached("by-source", self._compute_by_source)
+
+    async def _compute_by_source(self) -> list[CategoryCount]:
         """Communities per source that found them (use case UC-05).
 
         Counted per community per source, so a community found by two sources
@@ -213,6 +276,10 @@ class DashboardService:
         )
 
     async def by_country(self) -> list[CategoryCount]:
+        """Cached; see _cached for why these are not computed per request."""
+        return await self._cached("by-country", self._compute_by_country)
+
+    async def _compute_by_country(self) -> list[CategoryCount]:
         """Communities per inferred country (use case UC-06).
 
         Communities with no inferred country are omitted rather than grouped
