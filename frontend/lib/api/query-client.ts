@@ -69,6 +69,10 @@ export const queryKeys = {
     jobs: ["discovery", "jobs"] as const,
     job: (id: number) => ["discovery", "job", id] as const,
   },
+  exports: {
+    all: ["exports"] as const,
+    columns: ["exports", "columns"] as const,
+  },
   sources: {
     all: ["sources"] as const,
     health: ["sources", "health"] as const,

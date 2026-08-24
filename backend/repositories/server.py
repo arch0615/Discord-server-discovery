@@ -6,6 +6,8 @@ written once, in one place, against the composite indexes defined on the model.
 
 from __future__ import annotations
 
+from collections.abc import AsyncIterator, Sequence
+
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm import selectinload
 
@@ -133,8 +135,49 @@ class ServerRepository(Repository[DiscordServer]):
         self, filters: ServerFilters, *, page: int, page_size: int
     ) -> tuple[list[DiscordServer], int]:
         """One filtered, sorted page plus the total matching count."""
-        statement = self.apply_sort(self.apply_filters(self.base_query(), filters), filters)
-        return await self.paginate(statement, page=page, page_size=page_size)
+        return await self.paginate(
+            self.filtered_query(filters), page=page, page_size=page_size
+        )
+
+    def filtered_query(self, filters: ServerFilters) -> Select[tuple[DiscordServer]]:
+        """The filtered, sorted statement behind a list or an export."""
+        return self.apply_sort(self.apply_filters(self.base_query(), filters), filters)
+
+    async def count_filtered(self, filters: ServerFilters) -> int:
+        """How many rows an export would produce, before producing any."""
+        return await self.count(self.apply_filters(select(DiscordServer), filters))
+
+    async def stream(
+        self, statement: Select[tuple[DiscordServer]], *, batch_size: int
+    ) -> AsyncIterator[Sequence[DiscordServer]]:
+        """Yield an ordered result in batches.
+
+        Exports can be far larger than a page, and holding the whole result in
+        memory to serialise it defeats the point of streaming the response. The
+        statement is already ordered with an id tiebreaker, so offset paging
+        cannot repeat or drop a row between batches.
+        """
+        offset = 0
+        while True:
+            rows = (
+                (await self.session.execute(statement.offset(offset).limit(batch_size)))
+                .unique()
+                .scalars()
+                .all()
+            )
+            if not rows:
+                return
+            yield rows
+            if len(rows) < batch_size:
+                return
+            offset += batch_size
+            # The caller has finished with this batch by the time the generator
+            # resumes. Dropping it keeps the identity map from growing to hold
+            # the whole export, which is what streaming exists to avoid. Only
+            # these rows are expunged — expunge_all would also detach the
+            # authenticated user the request dependency loaded into the session.
+            for row in rows:
+                self.session.expunge(row)
 
     async def get_detail(self, server_id: int) -> DiscordServer | None:
         """One community with everything the detail page shows."""

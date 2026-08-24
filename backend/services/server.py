@@ -38,7 +38,7 @@ class ServerService:
     # Reading
     # ------------------------------------------------------------------
 
-    def _summary(self, server: DiscordServer) -> DiscordServerRead:
+    def summary(self, server: DiscordServer) -> DiscordServerRead:
         """Flatten a community for the table.
 
         The invite status shown is the best any of its invites has: a community
@@ -81,7 +81,7 @@ class ServerService:
     ) -> tuple[list[DiscordServerRead], int]:
         """One filtered, sorted page plus the total matching count."""
         rows, total = await self.repo.search(filters, page=page, page_size=page_size)
-        return [self._summary(row) for row in rows], total
+        return [self.summary(row) for row in rows], total
 
     async def get(self, server_id: int) -> DiscordServer:
         server = await self.repo.get_detail(server_id)
@@ -92,7 +92,7 @@ class ServerService:
     async def detail(self, server_id: int) -> DiscordServerDetailRead:
         """Everything known about one community (use case UC-33)."""
         server = await self.get(server_id)
-        summary = self._summary(server)
+        summary = self.summary(server)
 
         latest = await self._latest_classification_reason(server_id)
 

@@ -81,6 +81,14 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
         allow_headers=["Accept", "Content-Type", "Authorization", "X-Requested-With"],
+        # A cross-origin response hands JavaScript only the safelisted headers
+        # unless they are named here. Both of these are read by the export
+        # download — the filename the server chose and the row count it wrote —
+        # and without them the browser saves a generic name and the UI cannot
+        # confirm how much it got. Behind the reverse proxy the two are
+        # same-origin and this is moot; a header a client reads should not
+        # depend on the deployment topology to arrive.
+        expose_headers=["Content-Disposition", "X-Export-Rows"],
         max_age=600,
     )
 

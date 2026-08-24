@@ -12,6 +12,7 @@ import {
 import { ArrowDown, ArrowUp, ChevronsUpDown } from "lucide-react";
 import { useMemo, useState } from "react";
 
+import { ExportMenu } from "@/components/exports/export-menu";
 import { ColumnVisibility } from "@/components/common/column-visibility";
 import { DataTablePagination } from "@/components/common/data-table-pagination";
 import { EmptyState } from "@/components/common/empty-state";
@@ -96,7 +97,11 @@ export function ServerTable() {
     onRowSelectionChange: setRowSelection,
   });
 
-  const selectedCount = Object.keys(rowSelection).length;
+  const selectedIds = useMemo(
+    () => Object.keys(rowSelection).map(Number),
+    [rowSelection],
+  );
+  const selectedCount = selectedIds.length;
 
   return (
     <div>
@@ -108,7 +113,10 @@ export function ServerTable() {
             setRowSelection({});
           }}
         />
-        <ColumnVisibility table={table} />
+        <div className="flex items-center gap-2">
+          <ExportMenu filters={filters} selected={selectedIds} />
+          <ColumnVisibility table={table} />
+        </div>
       </div>
 
       {query.isError ? (
@@ -165,7 +173,10 @@ export function ServerTable() {
                             )}
                           </button>
                         ) : (
-                          flexRender(header.column.columnDef.header, header.getContext())
+                          flexRender(
+                            header.column.columnDef.header,
+                            header.getContext(),
+                          )
                         )}
                       </TableHead>
                     );
@@ -186,7 +197,10 @@ export function ServerTable() {
                 >
                   {row.getVisibleCells().map((cell) => (
                     <TableCell key={cell.id} className="py-2">
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      {flexRender(
+                        cell.column.columnDef.cell,
+                        cell.getContext(),
+                      )}
                     </TableCell>
                   ))}
                 </TableRow>
@@ -203,7 +217,9 @@ export function ServerTable() {
           total={query.data.total}
           pages={query.data.pages}
           selectedCount={selectedCount}
-          onPageChange={(page) => setFilters((current) => ({ ...current, page }))}
+          onPageChange={(page) =>
+            setFilters((current) => ({ ...current, page }))
+          }
           onPageSizeChange={(page_size) =>
             setFilters((current) => ({ ...current, page_size, page: 1 }))
           }

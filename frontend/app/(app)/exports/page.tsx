@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { Placeholder } from "@/components/common/placeholder";
+import { ExportBuilder } from "@/components/exports/export-builder";
 import { PageHeader } from "@/components/layout/page-header";
 
 export const metadata: Metadata = { title: "Exports" };
@@ -8,8 +8,11 @@ export const metadata: Metadata = { title: "Exports" };
 export default function ExportsPage() {
   return (
     <div className="container-data">
-      <PageHeader title="Exports" description="Generated CSV and JSON extracts of discovered servers." />
-      <Placeholder>Export generation arrives with the export phase.</Placeholder>
+      <PageHeader
+        title="Exports"
+        description="Build a CSV or JSON extract of discovered communities."
+      />
+      <ExportBuilder />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 import { PageHeader } from "@/components/layout/page-header";
 import { ServerTable } from "@/components/servers/server-table";
@@ -13,12 +14,11 @@ export default function ServersPage() {
         title="Servers"
         description="Every Discord community discovered across all sources."
         actions={
-          <>
-            <Button variant="secondary" size="sm">
-              Export
-            </Button>
-            <Button size="sm">Discover servers</Button>
-          </>
+          // Export lives in the table's own toolbar rather than here: it needs
+          // the filters and the row selection, and this is a server component.
+          <Button size="sm" asChild>
+            <Link href="/discovery">Discover servers</Link>
+          </Button>
         }
       />
       <ServerTable />

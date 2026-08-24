@@ -44,17 +44,30 @@ export class NetworkError extends Error {
   }
 }
 
-type QueryValue = string | number | boolean | undefined | null;
+type QueryScalar = string | number | boolean | undefined | null;
+type QueryValue = QueryScalar | readonly QueryScalar[];
 
 /**
  * Builds a query string, dropping undefined, null, and empty values so absent
  * filters do not appear in the URL.
+ *
+ * Arrays are repeated rather than joined (`ids=1&ids=2`), which is what FastAPI
+ * reads back as a list.
  */
 export function buildQueryString(params: Record<string, QueryValue>): string {
   const search = new URLSearchParams();
 
+  const isEmpty = (value: QueryScalar) =>
+    value === undefined || value === null || value === "";
+
   for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null || value === "") {
+    if (Array.isArray(value)) {
+      for (const entry of value) {
+        if (!isEmpty(entry)) search.append(key, String(entry));
+      }
+      continue;
+    }
+    if (isEmpty(value as QueryScalar)) {
       continue;
     }
     search.set(key, String(value));
@@ -143,3 +156,56 @@ export const api = {
 
   delete: <T>(path: string) => apiRequest<T>(path, { method: "DELETE" }),
 } as const;
+
+/** A downloaded file plus what the response said about it. */
+export interface Download {
+  readonly blob: Blob;
+  readonly filename: string;
+  /** Rows the server reported writing, from `X-Export-Rows`. */
+  readonly rows: number | undefined;
+}
+
+/**
+ * Fetches a file rather than a JSON document.
+ *
+ * Failures still arrive as JSON, so the error body is parsed and raised as an
+ * ApiError like any other request — a download that fails should surface the
+ * server's explanation, not a blob containing it.
+ */
+export async function apiDownload(
+  path: string,
+  query?: Record<string, QueryValue>,
+): Promise<Download> {
+  const url = `${env.apiBaseUrl}${path}${query ? buildQueryString(query) : ""}`;
+
+  let response: Response;
+  try {
+    response = await fetch(url, { method: "GET", credentials: "include" });
+  } catch (cause) {
+    throw new NetworkError(cause);
+  }
+
+  if (!response.ok) {
+    const body = safeJsonParse(await response.text()) as
+      ApiErrorBody | undefined;
+    throw new ApiError(
+      response.status,
+      body?.detail ?? `Export failed with status ${response.status}`,
+      body?.code,
+    );
+  }
+
+  const rows = Number.parseInt(response.headers.get("X-Export-Rows") ?? "", 10);
+
+  return {
+    blob: await response.blob(),
+    filename: filenameFrom(response.headers.get("Content-Disposition")),
+    rows: Number.isNaN(rows) ? undefined : rows,
+  };
+}
+
+/** Reads the server's chosen filename, falling back to a usable default. */
+function filenameFrom(disposition: string | null): string {
+  const match = disposition?.match(/filename="([^"]+)"/);
+  return match?.[1] ?? "export";
+}

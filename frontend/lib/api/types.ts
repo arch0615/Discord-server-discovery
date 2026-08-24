@@ -213,3 +213,12 @@ export interface ServerFilters {
   readonly sort?: string;
   readonly order?: "asc" | "desc";
 }
+
+/** Wire formats an export can be delivered in. */
+export type ExportFormat = "csv" | "json";
+
+/** What an export contains and how large it may be. */
+export interface ExportColumns {
+  readonly columns: readonly string[];
+  readonly max_rows: number;
+}
