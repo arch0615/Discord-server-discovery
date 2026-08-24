@@ -301,3 +301,64 @@ async def test_health_does_not_read_a_listing() -> None:
 
     assert listings == 0
     await adapter.close()
+
+
+# ---------------------------------------------------------------------------
+# Tag selection, per concrete directory
+# ---------------------------------------------------------------------------
+
+
+def test_discords_com_maps_an_occupation_onto_its_own_vocabulary() -> None:
+    """These sites categorise by interest; the mapping is between vocabularies."""
+    from sources.directory.discords_com import DiscordsComDirectory
+
+    tags = DiscordsComDirectory(settings=Settings()).tags_for(
+        ["Nursing Assistant", "cna", "patient care"]
+    )
+
+    assert "Support" in tags
+    # The general tags always run: a niche occupation is likelier to appear in
+    # a broad community than to have a tag of its own.
+    assert {"Career", "Business", "Community"} <= set(tags)
+
+
+def test_discords_com_never_repeats_a_tag() -> None:
+    """A repeated tag would read the same listing twice."""
+    from sources.directory.discords_com import DiscordsComDirectory
+
+    tags = DiscordsComDirectory(settings=Settings()).tags_for(
+        ["Warehouse Worker", "retail sales", "job", "career", "hiring"]
+    )
+
+    assert len(tags) == len(set(tags))
+
+
+def test_discordservers_com_falls_back_to_its_general_categories() -> None:
+    """It has no occupational vocabulary at all, so most work lands there."""
+    from sources.directory.discordservers_com import DiscordserversComDirectory
+
+    tags = DiscordserversComDirectory(settings=Settings()).tags_for(
+        ["Warehouse Worker", "forklift"]
+    )
+
+    assert tags == ("community", "social", "hangout")
+
+
+def test_a_matched_category_leads_the_general_ones() -> None:
+    from sources.directory.discordservers_com import DiscordserversComDirectory
+
+    tags = DiscordserversComDirectory(settings=Settings()).tags_for(
+        ["Crypto Trader", "investing"]
+    )
+
+    assert tags[0] == "crypto"
+
+
+def test_every_registered_directory_declares_what_it_needs() -> None:
+    """A site config with no tags would browse nothing and report success."""
+    from sources.registry import directories
+
+    for adapter in directories():
+        assert adapter.site.tags, f"{adapter.name} has no tags configured"
+        assert adapter.site.listing_url.count("{tag}") == 1
+        assert adapter.site.max_pages >= 1

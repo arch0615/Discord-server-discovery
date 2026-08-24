@@ -55,8 +55,16 @@ export function DiscoveryActivityChart({
           >
             <defs>
               <linearGradient id="activity-fill" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="var(--color-chart-1)" stopOpacity={0.28} />
-                <stop offset="100%" stopColor="var(--color-chart-1)" stopOpacity={0} />
+                <stop
+                  offset="0%"
+                  stopColor="var(--color-chart-1)"
+                  stopOpacity={0.28}
+                />
+                <stop
+                  offset="100%"
+                  stopColor="var(--color-chart-1)"
+                  stopOpacity={0}
+                />
               </linearGradient>
             </defs>
 
@@ -78,13 +86,22 @@ export function DiscoveryActivityChart({
               cursor={{ stroke: "var(--color-border-strong)", strokeWidth: 1 }}
             />
             <Area
-              type="monotone"
+              // Straight segments, not a spline. These are whole communities
+              // counted per day, and monotone interpolation draws a smooth
+              // curve through them — inventing fractional counts between days
+              // and, on a 0-1-0 pattern, dipping below zero. It also turns a
+              // sparse series into what looks like a periodic wave.
+              type="linear"
               dataKey="value"
               name="Servers"
               stroke="var(--color-chart-1)"
               strokeWidth={2}
               fill="url(#activity-fill)"
-              activeDot={{ r: 4, strokeWidth: 2, stroke: "var(--color-surface)" }}
+              activeDot={{
+                r: 4,
+                strokeWidth: 2,
+                stroke: "var(--color-surface)",
+              }}
               dot={false}
             />
           </AreaChart>

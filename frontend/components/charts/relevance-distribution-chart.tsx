@@ -29,14 +29,24 @@ import { ChartTooltip } from "./chart-tooltip";
  * band name, so the bands are never distinguished by colour alone.
  *
  * All five ramp colours were checked against the chart surface and clear 3:1.
+ *
+ * Keyed by band name rather than by array position. A positional map silently
+ * inverts the whole ramp if the API ever returns the bands in a different
+ * order — which is exactly what happened when the endpoint began returning them
+ * best-first, painting "Excellent" red and "Irrelevant" green.
  */
-const BAND_COLORS = [
-  "var(--color-relevance-irrelevant)",
-  "var(--color-relevance-weak)",
-  "var(--color-relevance-possible)",
-  "var(--color-relevance-strong)",
-  "var(--color-relevance-excellent)",
-] as const;
+const BAND_COLORS: Record<string, string> = {
+  excellent: "var(--color-relevance-excellent)",
+  strong: "var(--color-relevance-strong)",
+  possible: "var(--color-relevance-possible)",
+  weak: "var(--color-relevance-weak)",
+  irrelevant: "var(--color-relevance-irrelevant)",
+};
+
+/** The ramp colour for a band, whatever order the bands arrive in. */
+export function bandColor(label: string): string {
+  return BAND_COLORS[label.trim().toLowerCase()] ?? "var(--color-chart-1)";
+}
 
 export function RelevanceDistributionChart() {
   const query = useRelevanceDistribution();
@@ -69,12 +79,14 @@ export function RelevanceDistributionChart() {
               content={<ChartTooltip />}
               cursor={{ fill: "var(--color-surface-hover)" }}
             />
-            <Bar dataKey="value" name="Servers" radius={[4, 4, 0, 0]} maxBarSize={48}>
-              {query.data.map((entry, index) => (
-                <Cell
-                  key={entry.label}
-                  fill={BAND_COLORS[index] ?? "var(--color-chart-1)"}
-                />
+            <Bar
+              dataKey="value"
+              name="Servers"
+              radius={[4, 4, 0, 0]}
+              maxBarSize={48}
+            >
+              {query.data.map((entry) => (
+                <Cell key={entry.label} fill={bandColor(entry.label)} />
               ))}
               <LabelList
                 dataKey="value"
@@ -94,5 +106,7 @@ export function RelevanceDistributionChart() {
 
 /** LabelList hands over a renderable value; format only when it is numeric. */
 function formatCountLabel(value: unknown): string {
-  return typeof value === "number" ? value.toLocaleString("en-US") : String(value ?? "");
+  return typeof value === "number"
+    ? value.toLocaleString("en-US")
+    : String(value ?? "");
 }

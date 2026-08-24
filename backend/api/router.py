@@ -12,6 +12,7 @@ from fastapi import APIRouter
 
 from backend.api.routes import (
     auth,
+    dashboard,
     discovery,
     exports,
     health,
@@ -25,6 +26,7 @@ from backend.api.routes import (
 api_router = APIRouter(prefix="/api")
 api_router.include_router(health.router)
 api_router.include_router(auth.router)
+api_router.include_router(dashboard.router)
 api_router.include_router(occupations.router)
 api_router.include_router(keywords.router)
 api_router.include_router(queries.router)
