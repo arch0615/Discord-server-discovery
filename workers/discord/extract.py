@@ -1,0 +1,159 @@
+"""Extracting Discord invites from fetched pages (use case UC-15)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.core.enums import InviteStatus
+from backend.core.logging import get_logger
+from backend.models.discovery import SearchResult
+from backend.models.server import DiscordInvite, DiscordServer, ServerSource
+from backend.services.discovery.deduplication import DeduplicationService
+from sources.crawler.fetcher import PageFetcher
+from sources.crawler.parser import parse_page
+from sources.discord.invites import extract_invites
+from workers.app import celery_app
+from workers.base import TaskResult, with_session
+
+logger = get_logger(__name__)
+
+
+async def extract_from_result_for(session: AsyncSession, result_id: int) -> TaskResult:
+    """Find invites on a page and record any that are new.
+
+    Idempotent by way of the invite-code unique constraint: an invite already
+    known is attached to its existing record rather than duplicated, so this
+    running twice produces the same database either way.
+
+    Deduplication here is the cheap pass — by invite code, before validation.
+    A known invite must not be revalidated, since that is the request budget
+    this pipeline is most careful with.
+    """
+    result = await session.get(SearchResult, result_id)
+    if result is None:
+        return TaskResult.empty(f"No search result with id {result_id}")
+
+    fetcher = PageFetcher()
+    try:
+        fetched = await fetcher.fetch(result.url)
+    finally:
+        await fetcher.close()
+
+    if not fetched.ok or fetched.html is None:
+        return TaskResult(ok=True, counts={"invites_found": 0}, ids=[])
+
+    page = parse_page(fetched.html, fetched.final_url or result.url)
+    found = extract_invites(text=page.text, links=page.links, link_text=page.link_text)
+
+    if not found:
+        return TaskResult(ok=True, counts={"invites_found": 0}, ids=[])
+
+    dedup = DeduplicationService(session)
+    created_servers: list[int] = []
+    new_invites = 0
+    known = 0
+
+    for invite in found:
+        existing = (
+            (
+                await session.execute(
+                    select(DiscordInvite).where(DiscordInvite.invite_code == invite.code)
+                )
+            )
+            .scalars()
+            .first()
+        )
+
+        if existing is not None:
+            known += 1
+            if existing.server_id is not None:
+                await _attach_source(session, existing.server_id, result, invite.context)
+            continue
+
+        match = await dedup.find_existing(invite_codes=[invite.code])
+        server = match.server
+
+        if server is None:
+            # Named from the page for now. The real community name arrives
+            # when the invite is validated.
+            server = DiscordServer(
+                name=(page.title or invite.code)[:200],
+                description=invite.context,
+                keyword_score=0,
+                relevance_score=0,
+            )
+            session.add(server)
+            await session.flush()
+            created_servers.append(server.id)
+
+        session.add(
+            DiscordInvite(
+                server_id=server.id,
+                invite_code=invite.code,
+                invite_url=invite.url,
+                status=InviteStatus.UNKNOWN,
+            )
+        )
+        await _attach_source(session, server.id, result, invite.context)
+        new_invites += 1
+
+    await session.flush()
+
+    return TaskResult(
+        ok=True,
+        counts={
+            "invites_found": len(found),
+            "invites_new": new_invites,
+            "invites_known": known,
+            "servers_created": len(created_servers),
+        },
+        ids=created_servers,
+    )
+
+
+@celery_app.task(name="workers.discord.extract.from_result", bind=True, max_retries=2)
+def extract_from_result(self: Any, result_id: int) -> dict[str, Any]:
+    """Celery entry point for :func:`extract_from_result_for`."""
+    del self
+    return with_session(lambda session: extract_from_result_for(session, result_id)).to_dict()
+
+
+async def _attach_source(
+    session: AsyncSession,
+    server_id: int,
+    result: SearchResult,
+    context: str | None,
+) -> None:
+    """Record where a community was found, once per page.
+
+    Every discovery is kept even when the community is already known — that
+    table is what makes source effectiveness measurable (use case UC-20).
+    """
+    existing = (
+        (
+            await session.execute(
+                select(ServerSource).where(
+                    ServerSource.server_id == server_id,
+                    ServerSource.source_url == result.url,
+                )
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if existing is not None:
+        return
+
+    session.add(
+        ServerSource(
+            server_id=server_id,
+            query_id=result.query_id,
+            source_type=result.source_type,
+            source_url=result.url,
+            source_title=result.title,
+            source_snippet=context or result.snippet,
+        )
+    )

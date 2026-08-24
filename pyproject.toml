@@ -118,7 +118,7 @@ ignore_missing_imports = true
 [[tool.mypy.overrides]]
 # Celery's untyped decorators make every signal handler untyped in turn. The
 # handlers themselves are annotated; this only suppresses the propagation.
-module = ["workers.app"]
+module = ["workers.*"]
 disallow_untyped_decorators = false
 
 [[tool.mypy.overrides]]

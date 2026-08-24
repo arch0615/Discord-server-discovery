@@ -1,0 +1,66 @@
+"""Running search queries (use case UC-11)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.core.logging import get_logger
+from backend.models.discovery import SearchQuery
+from backend.services.discovery.query_service import QueryService
+from backend.services.discovery.search_service import SearchService, run_query_safely
+from sources.search.brave import BraveSearchProvider
+from workers.app import celery_app
+from workers.base import TaskResult, with_session
+
+logger = get_logger(__name__)
+
+
+@celery_app.task(
+    name="workers.discovery.search.run_query",
+    bind=True,
+    max_retries=2,
+)
+def run_query(self: Any, query_id: int, job_id: int | None = None) -> dict[str, Any]:
+    """Execute one stored search query and persist its results.
+
+    Idempotent by way of the search-result table: a URL already stored for this
+    job is skipped, so a task that runs twice adds nothing the second time.
+
+    A provider failure is recorded rather than raised. One source failing must
+    not fail a discovery job (use case UC-42), and Celery retrying a query that
+    failed because the provider is rate limited would only spend more quota
+    against a closed door.
+    """
+    del self
+    return with_session(lambda session: run_query_for(session, query_id, job_id)).to_dict()
+
+
+async def run_query_for(
+    session: AsyncSession, query_id: int, job_id: int | None = None
+) -> TaskResult:
+    """The task's logic, callable directly.
+
+    Lifted out of the task so it can be exercised without a Celery worker and
+    reused by anything that already holds a session.
+    """
+    query = await session.get(SearchQuery, query_id)
+    if query is None:
+        return TaskResult.empty(f"No search query with id {query_id}")
+
+    provider = BraveSearchProvider()
+    try:
+        service = SearchService(session, provider)
+        stored, returned, error = await run_query_safely(service, query, job_id=job_id)
+
+        await QueryService(session).record_run(query, result_count=returned, servers_found=0)
+
+        return TaskResult(
+            ok=error is None,
+            counts={"returned": returned, "stored": len(stored)},
+            ids=[row.id for row in stored],
+            error=error,
+        )
+    finally:
+        await provider.close()

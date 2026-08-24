@@ -41,7 +41,10 @@ class CrawlerLog(Base):
 
     source_type: Mapped[SourceType] = mapped_column(enum_column(SourceType), nullable=False)
     url: Mapped[str] = mapped_column(String(1000), nullable=False)
-    status: Mapped[str] = mapped_column(String(16), nullable=False)
+    # Wide enough for every FetchOutcome value. "robots_unavailable" is 18
+    # characters, so a narrower column silently fails exactly when a site
+    # refuses us — the case most worth logging.
+    status: Mapped[str] = mapped_column(String(32), nullable=False)
     response_code: Mapped[int | None] = mapped_column(Integer)
     duration_ms: Mapped[float | None] = mapped_column(Float)
     error: Mapped[str | None] = mapped_column(Text)

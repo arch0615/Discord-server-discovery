@@ -154,6 +154,14 @@ def celery_eager() -> Iterator[object]:
     configuration, and how a task handles failure — but not the broker round
     trip or genuine concurrency, which need a running Redis.
     """
+    # Importing the task modules is what registers them. A worker does this
+    # through autodiscovery on boot; in-process there is no boot.
+    import workers.classification.classify
+    import workers.crawler.crawl
+    import workers.discord.extract
+    import workers.discord.validate
+    import workers.discovery.deduplicate
+    import workers.discovery.search  # noqa: F401
     from workers.app import celery_app
 
     previous = {
