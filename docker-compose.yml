@@ -1,0 +1,241 @@
+# The whole application, for local development against real infrastructure.
+#
+# This is not the production topology — see docker-compose.prod.yml for that.
+# Here the database and Redis publish their ports so they can be inspected from
+# the host, and the API is reachable directly rather than only through Nginx.
+#
+# Start it with:
+#   cp .env.example .env   # then fill in what you have
+#   docker compose up --build
+#
+# The stack works with no API keys at all: the sources report themselves
+# unconfigured rather than failing, and discovery refuses to start with a
+# readable message instead of running and finding nothing.
+
+name: discord-workforce-discovery
+
+x-backend-env: &backend-env
+  POSTGRES_HOST: postgres
+  POSTGRES_PORT: "5432"
+  POSTGRES_DB: ${POSTGRES_DB:-workforce}
+  POSTGRES_USER: ${POSTGRES_USER:-workforce}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-workforce}
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  APP_ENV: ${APP_ENV:-development}
+  LOG_FORMAT: ${LOG_FORMAT:-json}
+  LOG_LEVEL: ${LOG_LEVEL:-INFO}
+  JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+  BACKEND_CORS_ORIGINS: ${BACKEND_CORS_ORIGINS:-http://localhost:3000}
+  BRAVE_SEARCH_API_KEY: ${BRAVE_SEARCH_API_KEY:-}
+  REDDIT_CLIENT_ID: ${REDDIT_CLIENT_ID:-}
+  REDDIT_CLIENT_SECRET: ${REDDIT_CLIENT_SECRET:-}
+  REDDIT_USERNAME: ${REDDIT_USERNAME:-}
+  ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+  OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+  SENTRY_DSN: ${SENTRY_DSN:-}
+  CRAWLER_BROWSER_ENABLED: ${CRAWLER_BROWSER_ENABLED:-false}
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-workforce}
+      POSTGRES_USER: ${POSTGRES_USER:-workforce}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-workforce}
+    ports:
+      - "${POSTGRES_PUBLISHED_PORT:-5432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      # -d and -U, not the bare command: pg_isready defaults to the OS user and
+      # would report ready against a database that does not exist yet.
+      test:
+        ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-workforce} -d ${POSTGRES_DB:-workforce}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # Redis holds the rate-limit state, the daily quotas, and the page cache
+    # handed between pipeline stages. All of it is reconstructible, so it is
+    # configured to keep memory bounded rather than to never lose anything.
+    command: >
+      redis-server
+      --maxmemory 256mb
+      --maxmemory-policy allkeys-lru
+      --save ""
+      --appendonly no
+    ports:
+      - "${REDIS_PUBLISHED_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  migrate:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    environment: *backend-env
+    # A one-shot service the others wait on. Running migrations from the API's
+    # entrypoint would race every replica of it against the others.
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    restart: unless-stopped
+    environment: *backend-env
+    ports:
+      - "${API_PUBLISHED_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  worker:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+      args:
+        # The directory adapters read client-rendered listings, so a worker
+        # needs a browser where the API does not.
+        WITH_BROWSER: ${CRAWLER_BROWSER_ENABLED:-false}
+    restart: unless-stopped
+    environment: *backend-env
+    # Every queue except the two that must stay serial, which run in their
+    # own containers below. The names come from workers/queues.py; a queue
+    # nothing consumes is a stage whose work is accepted and never runs.
+    command:
+      - celery
+      - -A
+      - workers.app
+      - worker
+      - --loglevel=info
+      - --concurrency=${WORKER_CONCURRENCY:-4}
+      - -Q
+      - discovery.control,discovery.search,discovery.crawl,discord.extract,server.classify,server.deduplicate,maintenance
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  validator:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    restart: unless-stopped
+    environment: *backend-env
+    # Its own container at concurrency 1, and both Discord queues together.
+    # Discord's invite limits are per IP, so validation and revalidation share
+    # one budget: running them in separate containers would spend it twice as
+    # fast as the limiter expects (docs/CONVENTIONS.md section 9).
+    command:
+      - celery
+      - -A
+      - workers.app
+      - worker
+      - --loglevel=info
+      - --concurrency=1
+      - -Q
+      - discord.validate,server.revalidate
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  directories:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+      args:
+        WITH_BROWSER: ${CRAWLER_BROWSER_ENABLED:-false}
+    restart: unless-stopped
+    environment: *backend-env
+    # Serial, and separate: a directory browse holds a browser for tens of
+    # seconds, and running it alongside the fast stages would let one slow site
+    # occupy a worker slot the rest of the pipeline needs.
+    command:
+      - celery
+      - -A
+      - workers.app
+      - worker
+      - --loglevel=info
+      - --concurrency=1
+      - -Q
+      - discovery.directory
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  beat:
+    build:
+      context: .
+      dockerfile: docker/backend.Dockerfile
+    restart: unless-stopped
+    environment: *backend-env
+    # Exactly one, always. A second scheduler would double every periodic task,
+    # including the ones that spend request quota.
+    deploy:
+      replicas: 1
+    command:
+      - celery
+      - -A
+      - workers.app
+      - beat
+      - --loglevel=info
+      # Its schedule file lives on a volume so a restart does not re-fire
+      # everything that was due while it was down.
+      - --schedule=/var/lib/celery/celerybeat-schedule
+    volumes:
+      - beat-schedule:/var/lib/celery
+    depends_on:
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
+  frontend:
+    build:
+      context: .
+      dockerfile: docker/frontend.Dockerfile
+      args:
+        # Absolute here because in this compose file the browser reaches the
+        # API directly. Behind Nginx it becomes the path /api instead.
+        NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000}
+        NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:-Workforce Intel}
+        NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
+        NEXT_PUBLIC_ENVIRONMENT: ${APP_ENV:-development}
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PUBLISHED_PORT:-3000}:3000"
+    depends_on:
+      - api
+
+volumes:
+  postgres-data:
+  beat-schedule:

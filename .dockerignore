@@ -1,0 +1,50 @@
+# Everything the build does not need. This is not only about image size: a
+# build context that carries .env or pgdata copies secrets and a live database
+# into a layer, where deleting them later does not remove them.
+
+# ---------- Secrets and local state ----------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+pgdata/
+
+# ---------- Version control ----------
+.git/
+.gitignore
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# ---------- Node ----------
+# Reinstalled from the lockfile inside the image; a host install may hold
+# platform-specific binaries that do not run in the container.
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/test-results/
+frontend/playwright-report/
+frontend/.env.local
+
+# ---------- Tests and docs ----------
+# Nothing here runs in a container, and the spec documents are large.
+tests/
+frontend/e2e/
+frontend/tests/
+docs/
+
+# ---------- Editor and OS ----------
+.vscode/
+.idea/
+.DS_Store
+*.swp

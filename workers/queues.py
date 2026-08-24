@@ -68,6 +68,22 @@ QUEUES: tuple[QueueSpec, ...] = (
         description="Merging duplicate records. Database work.",
     ),
     QueueSpec(
+        "discovery.directory",
+        concurrency=1,
+        description=(
+            "Browsing public directories. Serial by design: each is one small "
+            "site read politely, and one of them drives a browser."
+        ),
+    ),
+    QueueSpec(
+        "discovery.control",
+        concurrency=2,
+        description=(
+            "Starting and finishing runs. Fast coordination that must not "
+            "queue behind a long-running sweep."
+        ),
+    ),
+    QueueSpec(
         "server.revalidate",
         concurrency=1,
         description="Scheduled invite revalidation. Shares Discord's budget.",
@@ -79,10 +95,18 @@ QUEUES: tuple[QueueSpec, ...] = (
     ),
 )
 
-#: Task name prefix to queue. A task whose name matches no route runs on the
-#: default queue rather than being silently dropped.
+#: Task name pattern to queue. A task whose name matches no route runs on the
+#: default queue rather than being silently dropped — which is safe, but not
+#: what anyone intended, so ``test_every_task_is_routed`` fails if a new task
+#: is added without a route.
 TASK_ROUTES: dict[str, dict[str, str]] = {
     "workers.discovery.search.*": {"queue": "discovery.search"},
+    # Explicit, because these two would otherwise fall to the default queue and
+    # a directory browse would sit in front of stuck-job recovery.
+    "workers.discovery.browse_directory": {"queue": "discovery.directory"},
+    "workers.discovery.browse_all_directories": {"queue": "discovery.directory"},
+    "workers.discovery.start": {"queue": "discovery.control"},
+    "workers.discovery.finalise_jobs": {"queue": "discovery.control"},
     "workers.crawler.*": {"queue": "discovery.crawl"},
     "workers.discord.extract.*": {"queue": "discord.extract"},
     "workers.discord.validate.*": {"queue": "discord.validate"},
@@ -95,3 +119,22 @@ TASK_ROUTES: dict[str, dict[str, str]] = {
 
 def queue_names() -> tuple[str, ...]:
     return tuple(spec.name for spec in QUEUES)
+
+
+def routes_for(task_name: str) -> str:
+    """The queue a task will actually run on.
+
+    Celery matches routes as glob patterns and falls back to the default queue.
+    Exposed here so the deployment and the tests can ask the same question the
+    broker will, rather than re-deriving the answer from the patterns.
+    """
+    import fnmatch
+
+    for pattern, route in TASK_ROUTES.items():
+        if fnmatch.fnmatch(task_name, pattern):
+            return route["queue"]
+    return DEFAULT_QUEUE
+
+
+#: Where an unrouted task lands.
+DEFAULT_QUEUE = "maintenance"

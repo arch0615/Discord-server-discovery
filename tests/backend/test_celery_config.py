@@ -223,3 +223,106 @@ def test_pending_work_is_cancelled_rather_than_left_running() -> None:
         return "spawned"
 
     assert run_async(spawn()) == "spawned"
+
+
+# ---------------------------------------------------------------------------
+# Routing
+# ---------------------------------------------------------------------------
+
+
+def _registered_tasks() -> list[str]:
+    """Every task this application defines, with Celery's own excluded."""
+    import workers.classification.classify
+    import workers.crawler.crawl
+    import workers.discord.extract
+    import workers.discord.validate
+    import workers.discovery.deduplicate
+    import workers.discovery.directories
+    import workers.discovery.pipeline
+    import workers.discovery.search
+    import workers.maintenance.tasks  # noqa: F401
+    from workers.app import celery_app
+
+    return sorted(name for name in celery_app.tasks if not name.startswith("celery."))
+
+
+def test_every_task_is_routed_deliberately() -> None:
+    """An unrouted task silently lands on maintenance.
+
+    That is safe — nothing is dropped — but it is not what anyone intended. A
+    directory browse that drives a browser ended up queued in front of
+    stuck-job recovery exactly this way.
+    """
+    from workers.queues import DEFAULT_QUEUE, TASK_ROUTES, routes_for
+
+    # Maintenance tasks belong on the default queue and are routed there
+    # explicitly; everything else reaching it did so by falling through.
+    unrouted = [
+        name
+        for name in _registered_tasks()
+        if routes_for(name) == DEFAULT_QUEUE and not name.startswith("workers.maintenance.")
+    ]
+
+    assert unrouted == [], (
+        f"These tasks have no route and fell back to {DEFAULT_QUEUE!r}: "
+        f"{unrouted}. Add one to TASK_ROUTES ({len(TASK_ROUTES)} defined)."
+    )
+
+
+def test_every_route_points_at_a_declared_queue() -> None:
+    """A route to a queue no worker consumes is a task that never runs."""
+    from workers.queues import TASK_ROUTES, queue_names
+
+    declared = set(queue_names())
+    for pattern, route in TASK_ROUTES.items():
+        assert route["queue"] in declared, f"{pattern} routes to an unknown queue"
+
+
+def test_discord_validation_stays_serial() -> None:
+    """Its limits are per IP, so concurrency multiplies the request rate."""
+    from workers.queues import QUEUES
+
+    by_name = {spec.name: spec for spec in QUEUES}
+
+    assert by_name["discord.validate"].concurrency == 1
+    assert by_name["server.revalidate"].concurrency == 1
+
+
+def test_directory_browsing_stays_serial() -> None:
+    """Each is one small site, read politely, and one drives a browser."""
+    from workers.queues import QUEUES
+
+    by_name = {spec.name: spec for spec in QUEUES}
+
+    assert by_name["discovery.directory"].concurrency == 1
+
+
+# ---------------------------------------------------------------------------
+# Deployment
+# ---------------------------------------------------------------------------
+
+
+def test_every_queue_is_consumed_by_a_container() -> None:
+    """A queue nothing consumes accepts work and never runs it.
+
+    The compose file names its queues as strings, so nothing but this test
+    connects them to the ones the code routes to.
+    """
+    import re
+    from pathlib import Path
+
+    from workers.queues import queue_names
+
+    compose = Path(__file__).resolve().parents[2] / "docker-compose.yml"
+    text = compose.read_text()
+
+    # The -Q arguments, each a comma-separated list.
+    consumed: set[str] = set()
+    for match in re.finditer(r"^\s+- -Q\n\s+- (\S+)$", text, re.M):
+        consumed.update(match.group(1).split(","))
+
+    missing = sorted(set(queue_names()) - consumed)
+    assert missing == [], f"No container consumes: {missing}"
+
+    unknown = sorted(consumed - set(queue_names()))
+    assert unknown == [], f"A container consumes queues that do not exist: {unknown}"
