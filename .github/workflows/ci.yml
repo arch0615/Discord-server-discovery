@@ -1,0 +1,374 @@
+# Validation for every push and pull request.
+#
+# The jobs run in parallel and fail independently, so a lint error and a test
+# failure are both reported on the first run rather than one hiding the other
+# behind a fail-fast chain.
+#
+# Nothing here reaches a real external service. The suite runs against a real
+# PostgreSQL and a real Redis — those are the two things a stub gets wrong,
+# because the queries and the pipeline semantics are the point — but every
+# search provider, Discord and AI call is mocked in the tests themselves.
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # So a red main can be re-run without an empty commit.
+  workflow_dispatch:
+
+# A new push supersedes the run in flight for the same ref. Main is exempt: its
+# runs are the record of what was validated, and cancelling one leaves a commit
+# with no result.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.12"
+  NODE_VERSION: "22"
+
+jobs:
+  # ---------------------------------------------------------------------------
+  # Python
+  # ---------------------------------------------------------------------------
+  python-lint:
+    name: Python lint and types
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        # --frozen so a lockfile that has drifted from pyproject.toml fails
+        # here rather than resolving to something nobody has tested.
+        run: uv sync --frozen --all-extras
+
+      - name: Lint
+        run: uv run ruff check --output-format=github .
+
+      - name: Formatting
+        run: uv run ruff format --check .
+
+      - name: Types
+        run: uv run mypy backend workers sources classification
+
+  backend-tests:
+    name: Backend tests
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: workforce_test
+          POSTGRES_USER: workforce
+          POSTGRES_PASSWORD: workforce
+        ports:
+          - 5432:5432
+        # Without this the steps start against a database still initialising.
+        options: >-
+          --health-cmd "pg_isready -U workforce -d workforce_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5432"
+      POSTGRES_DB: workforce_test
+      POSTGRES_USER: workforce
+      POSTGRES_PASSWORD: workforce
+      REDIS_HOST: localhost
+      REDIS_PORT: "6379"
+      # Fixed rather than generated: several tests clear the settings cache to
+      # change a source's configuration, and a regenerated key would invalidate
+      # the session cookie they are authenticating with.
+      JWT_SECRET_KEY: ci-signing-key-not-used-anywhere-real
+      APP_ENV: development
+      LOG_FORMAT: json
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install dependencies
+        run: uv sync --frozen --all-extras
+
+      - name: Migrations apply from empty
+        # Run before the suite: a migration that only works against a database
+        # the tests have already created is a migration that will fail on a new
+        # deployment.
+        run: uv run alembic upgrade head
+
+      - name: Migrations reverse
+        # Every downgrade path, exercised. A migration that cannot be undone is
+        # one that cannot be rolled back at three in the morning.
+        run: |
+          uv run alembic downgrade base
+          uv run alembic upgrade head
+
+      - name: Tests
+        run: >-
+          uv run pytest
+          --cov=backend --cov=classification --cov=sources --cov=workers
+          --cov-report=term-missing
+          --cov-report=xml
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-coverage
+          path: coverage.xml
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Frontend
+  # ---------------------------------------------------------------------------
+  frontend-checks:
+    name: Frontend lint, types, and tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        # ci, not install: it installs exactly the lockfile and fails if the
+        # two have drifted.
+        run: npm ci
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Types
+        run: npm run typecheck
+
+      - name: Tests
+        run: npm run test
+
+      - name: Production build
+        env:
+          # The same values the production image is built with, so a build that
+          # only works with a permissive configuration fails here.
+          NEXT_PUBLIC_API_BASE_URL: /api
+          NEXT_PUBLIC_APP_NAME: Workforce Intel
+          NEXT_PUBLIC_ENVIRONMENT: production
+        run: npm run build
+
+  # ---------------------------------------------------------------------------
+  # End to end
+  # ---------------------------------------------------------------------------
+  e2e:
+    name: End-to-end
+    runs-on: ubuntu-latest
+    # Only after the cheaper checks pass. A browser suite that fails because of
+    # a type error wastes several minutes to report something already known.
+    needs: [backend-tests, frontend-checks]
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: workforce
+          POSTGRES_USER: workforce
+          POSTGRES_PASSWORD: workforce
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U workforce -d workforce"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_DB: workforce
+      POSTGRES_USER: workforce
+      POSTGRES_PASSWORD: workforce
+      REDIS_HOST: localhost
+      JWT_SECRET_KEY: ci-signing-key-not-used-anywhere-real
+      APP_ENV: development
+      BACKEND_CORS_ORIGINS: http://localhost:3000
+      # The workers are not running here, so a launched job stays queued. The
+      # E2E suite asserts that a run starts and is monitored, not that it
+      # finishes — finishing needs live search quota.
+      CELERY_BROKER_URL: memory://
+      CELERY_RESULT_BACKEND: cache+memory://
+      # A fake key, so the search source reports itself configured and the
+      # launch form offers it. Nothing reaches Brave: no worker consumes the
+      # queue the job's queries are published to.
+      BRAVE_SEARCH_API_KEY: not-a-real-key-nothing-consumes-the-queue
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies
+        run: |
+          uv sync --frozen
+          npm ci --prefix frontend
+
+      - name: Prepare the database
+        run: |
+          uv run alembic upgrade head
+          uv run python scripts/seed.py
+          # Fabricated communities, so the suite has a corpus to filter, open
+          # and export. It cannot produce one for itself without live search
+          # quota, and every field in it is invented.
+          uv run python scripts/seed_demo.py
+          uv run python scripts/create_user.py \
+            --email "$E2E_EMAIL" --password "$E2E_PASSWORD" --role admin
+        env:
+          E2E_EMAIL: admin@example.com
+          E2E_PASSWORD: correct-horse-battery-staple
+
+      - name: Start the API
+        run: |
+          uv run uvicorn backend.main:app --host 127.0.0.1 --port 8000 &
+          # Wait for it rather than sleeping: a fixed sleep is either wasted
+          # time or a flake, depending on the runner.
+          for _ in $(seq 1 60); do
+            curl -sf http://127.0.0.1:8000/api/health >/dev/null && exit 0
+            sleep 1
+          done
+          echo "The API did not become healthy" >&2
+          exit 1
+
+      - name: Install Playwright's browser
+        run: npx playwright install --with-deps chromium
+        working-directory: frontend
+
+      - name: Run the suite
+        env:
+          # Playwright builds and starts the frontend itself; the API is
+          # already up. A separate build step here would only do it twice.
+          NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+          NEXT_PUBLIC_APP_NAME: Workforce Intel
+          E2E_EMAIL: admin@example.com
+          E2E_PASSWORD: correct-horse-battery-staple
+        run: npm run e2e
+        working-directory: frontend
+
+      - name: Upload the report
+        uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: frontend/playwright-report/
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Images
+  # ---------------------------------------------------------------------------
+  docker-build:
+    name: Docker images build
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/backend.Dockerfile
+          # Built and thrown away: this job answers "does it build", and
+          # publishing is a separate decision with separate credentials.
+          push: false
+          load: false
+          cache-from: type=gha,scope=backend
+          cache-to: type=gha,mode=max,scope=backend
+
+      - name: Frontend image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/frontend.Dockerfile
+          build-args: |
+            NEXT_PUBLIC_API_BASE_URL=/api
+            NEXT_PUBLIC_APP_NAME=Workforce Intel
+            NEXT_PUBLIC_ENVIRONMENT=production
+          push: false
+          load: false
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      - name: Compose files are valid
+        # Catches a malformed override or a service referring to a Dockerfile
+        # that has moved, which the image builds above would not.
+        run: |
+          docker compose -f docker-compose.yml config --quiet
+          SERVER_NAME=example.com \
+          POSTGRES_DB=x POSTGRES_USER=x POSTGRES_PASSWORD=x \
+          REDIS_PASSWORD=x JWT_SECRET_KEY=x \
+            docker compose -f docker-compose.yml -f docker-compose.prod.yml config --quiet
+
+      - name: Nginx configuration is valid
+        # The template is not a config until envsubst has run, so this
+        # substitutes it the way the image does and asks nginx to parse it.
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq gettext-base
+          mkdir -p /tmp/nginx/conf.d
+          SERVER_NAME=example.com envsubst '${SERVER_NAME}' \
+            < nginx/templates/app.conf.template > /tmp/nginx/conf.d/app.conf
+          docker run --rm \
+            -v /tmp/nginx/conf.d:/etc/nginx/conf.d:ro \
+            -v "$PWD/nginx/snippets":/etc/nginx/snippets:ro \
+            nginx:1.27-alpine nginx -t
