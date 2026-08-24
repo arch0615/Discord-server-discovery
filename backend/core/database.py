@@ -21,6 +21,7 @@ from sqlalchemy.ext.asyncio import (
     async_sessionmaker,
     create_async_engine,
 )
+from sqlalchemy.pool import NullPool
 
 from backend.core.config import Settings, get_settings
 from backend.core.logging import get_logger
@@ -29,6 +30,34 @@ logger = get_logger(__name__)
 
 _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
+
+#: Whether this process keeps one event loop for its lifetime.
+#:
+#: The API does: uvicorn runs everything in a single loop, so a connection
+#: pool is exactly right and reusing connections is most of its value.
+#:
+#: A Celery worker does not. It runs each task in a fresh loop — deliberately,
+#: so one task cannot leave a loop in a state that breaks the next — and an
+#: asyncpg connection belongs to the loop that opened it. A pooled connection
+#: handed to a later task in a different loop fails with "got Future attached
+#: to a different loop", which is not a transient error and does not resolve
+#: on retry: the pool hands out the same dead connections every time.
+#:
+#: So a worker pools nothing. The cost is one connection setup per task, which
+#: is nothing beside the HTTP calls these tasks exist to make.
+_pooling_enabled = True
+
+
+def use_short_lived_loops() -> None:
+    """Stop pooling connections, for a process that runs a loop per task.
+
+    Called by the Celery worker at start-up. Resets any engine already built,
+    since the point is that its pool cannot be carried across loops.
+    """
+    global _pooling_enabled, _engine, _session_factory
+    _pooling_enabled = False
+    _engine = None
+    _session_factory = None
 
 
 def create_engine(settings: Settings | None = None) -> AsyncEngine:
@@ -39,6 +68,17 @@ def create_engine(settings: Settings | None = None) -> AsyncEngine:
     restart, an idle timeout) surfaces as an error on the next real query.
     """
     settings = settings or get_settings()
+
+    if not _pooling_enabled:
+        # NullPool opens a connection per checkout and closes it on release,
+        # so nothing survives the loop that created it. pool_size and the rest
+        # are not accepted alongside it, and would mean nothing anyway.
+        return create_async_engine(
+            settings.sqlalchemy_url,
+            echo=settings.db_echo_sql,
+            poolclass=NullPool,
+            future=True,
+        )
 
     return create_async_engine(
         settings.sqlalchemy_url,

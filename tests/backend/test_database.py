@@ -84,3 +84,59 @@ async def test_health_probe_does_not_leak_connection_details() -> None:
     assert health.error == "ConnectionRefusedError"
     assert "hunter2" not in str(health.error)
     assert "db.internal" not in str(health.error)
+
+
+# ---------------------------------------------------------------------------
+# Connection pooling and event loops
+# ---------------------------------------------------------------------------
+
+
+def test_a_worker_does_not_pool_connections() -> None:
+    """An asyncpg connection belongs to the event loop that opened it.
+
+    The Celery workers run each task in a fresh loop, deliberately, so that one
+    task cannot leave a loop in a state that breaks the next. A pooled
+    connection handed to a later task in a different loop fails with "got
+    Future attached to a different loop" — and it does not resolve on retry,
+    because the pool keeps handing back the same dead connections. Twenty-two
+    tasks failed that way the first time real workers were run.
+    """
+    from sqlalchemy.pool import NullPool
+
+    import backend.core.database as database
+
+    original = database._pooling_enabled
+    try:
+        database.use_short_lived_loops()
+        engine = database.create_engine(Settings())
+        assert isinstance(engine.pool, NullPool)
+    finally:
+        database._pooling_enabled = original
+        database._engine = None
+        database._session_factory = None
+
+
+def test_the_api_still_pools() -> None:
+    """It runs one loop for its lifetime, which is what a pool is for."""
+    from sqlalchemy.pool import NullPool
+
+    import backend.core.database as database
+
+    assert database._pooling_enabled is True
+    assert not isinstance(database.create_engine(Settings()).pool, NullPool)
+
+
+def test_switching_to_short_lived_loops_drops_the_existing_engine() -> None:
+    """Otherwise the pooled engine built at import time would survive."""
+    import backend.core.database as database
+
+    original = database._pooling_enabled
+    try:
+        database._engine = database.create_engine(Settings())
+        database.use_short_lived_loops()
+        assert database._engine is None
+        assert database._session_factory is None
+    finally:
+        database._pooling_enabled = original
+        database._engine = None
+        database._session_factory = None

@@ -150,6 +150,10 @@ class Settings(BaseSettings):
     # ---------- Background workers ----------
     # Broker and result backend. Both default to the Redis instance above.
     celery_broker_url: str = ""
+    #: Transport-specific broker options, as JSON. Every kombu transport takes
+    #: its own — Redis Sentinel needs its master name, SQS its region — and
+    #: there is no way to express them through the URL alone.
+    celery_broker_transport_options: str = ""
     celery_result_backend: str = ""
     # How long a task result is kept. Long enough to inspect a failure, short
     # enough that a large job does not fill Redis with dead results.

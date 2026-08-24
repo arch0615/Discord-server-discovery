@@ -13,6 +13,7 @@ Run the scheduler with::
 from __future__ import annotations
 
 import asyncio
+import json
 from collections.abc import Awaitable, Coroutine
 from typing import Any
 
@@ -27,12 +28,42 @@ from celery.signals import (
 
 from backend.core.config import Settings, get_settings
 from backend.core.context import job_id_var, task_id_var, task_name_var
+from backend.core.database import use_short_lived_loops
 from backend.core.logging import configure_logging, get_logger
 from backend.core.monitoring import configure_sentry
 from workers.queues import TASK_ROUTES
 from workers.schedule import build_schedule
 
 logger = get_logger(__name__)
+
+
+def _transport_options(settings: Settings) -> dict[str, Any]:
+    """Broker options the URL cannot carry.
+
+    Every kombu transport takes its own — Redis Sentinel needs a master name,
+    SQS a region, the filesystem transport the directories it moves messages
+    through. Malformed JSON is reported and ignored rather than raised: a
+    worker that will not start because of an optional setting is worse than one
+    that starts with the transport's defaults.
+    """
+    raw = settings.celery_broker_transport_options
+    if not raw:
+        return {}
+
+    try:
+        options = json.loads(raw)
+    except json.JSONDecodeError as error:
+        logger.error(
+            "CELERY_BROKER_TRANSPORT_OPTIONS is not valid JSON; ignoring it",
+            extra={"error": str(error)},
+        )
+        return {}
+
+    if not isinstance(options, dict):
+        logger.error("CELERY_BROKER_TRANSPORT_OPTIONS must be a JSON object; ignoring it")
+        return {}
+
+    return options
 
 
 def create_celery(settings: Settings | None = None) -> Celery:
@@ -43,6 +74,7 @@ def create_celery(settings: Settings | None = None) -> Celery:
 
     app.conf.update(
         broker_url=settings.broker_url,
+        broker_transport_options=_transport_options(settings),
         result_backend=settings.result_backend,
         result_expires=settings.celery_result_ttl_seconds,
         task_routes=TASK_ROUTES,
@@ -183,9 +215,16 @@ def _on_worker_start(**_kwargs: Any) -> None:
     Sentry is initialised per process rather than once in the parent: Celery
     forks, and an SDK initialised before the fork holds a transport whose
     background thread does not survive it.
+
+    The database layer is told to stop pooling, because run_async below gives
+    every task its own event loop and an asyncpg connection belongs to the loop
+    that opened it. A pooled connection reused by a later task in a different
+    loop fails with "got Future attached to a different loop" — permanently,
+    since the pool keeps handing back the same dead connections.
     """
     configure_sentry(get_settings(), component="worker")
-    logger.info("Worker process started")
+    use_short_lived_loops()
+    logger.info("Worker process started", extra={"connection_pooling": False})
 
 
 @worker_process_shutdown.connect

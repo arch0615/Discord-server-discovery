@@ -41,6 +41,23 @@ disabled without credentials rather than falling back to it.
 The `site:` query templates are dropped for this source: `site:reddit.com "x"`
 asks Reddit's own search for posts containing that literal string.
 
+> **Both directories enumerate communities but do not publish their invites.**
+> Verified by running the pipeline against them on 2026-08-24. Each community's
+> page carries only the directory's *own* Discord invite in its chrome; the
+> community's actual invite sits behind a redirect on the directory's own site
+> (`/servers/<id>/join` on Discords.com). Rendering the page does not help —
+> the code is not in the DOM at all.
+>
+> So these adapters currently produce community pages that the extraction stage
+> finds nothing in. That is a limitation of the sources, not of the adapters:
+> they browse, respect robots.txt, and return exactly the pages a visitor sees.
+>
+> Following the join redirect would resolve the invite, and it is not
+> disallowed by either site's robots.txt. It is deliberately **not** done here:
+> the endpoint exists to record a click, and following it at crawl scale would
+> inflate someone else's metric for our benefit. That is a decision for whoever
+> operates this, not one to make silently in a crawler.
+
 ### Discordservers.com — `directory`
 
 *Checked 2026-08-24.*
