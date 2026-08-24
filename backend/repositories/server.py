@@ -35,13 +35,23 @@ class ServerRepository(Repository[DiscordServer]):
     model = DiscordServer
 
     def base_query(self) -> Select[tuple[DiscordServer]]:
-        """Server list with the relationships the table renders."""
-        return select(DiscordServer).options(
-            selectinload(DiscordServer.invites),
-            selectinload(DiscordServer.sources),
-            selectinload(DiscordServer.occupation_links).selectinload(
-                ServerOccupation.occupation
-            ),
+        """Server list with the relationships the table renders.
+
+        ``populate_existing`` matters here: without it an instance already in
+        the session returns with whatever relationships it was loaded with, so
+        a read after a write in the same session can report stale data. Read
+        endpoints should reflect the database, not the session's memory of it.
+        """
+        return (
+            select(DiscordServer)
+            .execution_options(populate_existing=True)
+            .options(
+                selectinload(DiscordServer.invites),
+                selectinload(DiscordServer.sources),
+                selectinload(DiscordServer.occupation_links).selectinload(
+                    ServerOccupation.occupation
+                ),
+            )
         )
 
     def apply_filters(

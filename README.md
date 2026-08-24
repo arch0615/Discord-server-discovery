@@ -242,6 +242,11 @@ Useful endpoints:
 | `PATCH/DELETE /api/keywords/{id}` | Update or remove a keyword |
 | `GET /api/queries` | Stored queries ranked by measured effectiveness |
 | `GET /api/queries/preview` | Dry-run generation — see what a job would search |
+| `GET /api/servers` | Filtered, sorted, paginated communities |
+| `GET /api/servers/{id}` | One community with invites, sources, and reasoning |
+| `PATCH /api/servers/{id}` | Record an operator's review verdict |
+| `POST /api/servers/bulk-review` | Apply one verdict to several |
+| `POST /api/servers/{id}/revalidate` | Queue an immediate invite recheck |
 | `/docs` | Interactive OpenAPI docs (disabled in production) |
 
 Worker instructions are added as those phases land.

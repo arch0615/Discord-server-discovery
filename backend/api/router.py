@@ -10,7 +10,14 @@ from __future__ import annotations
 
 from fastapi import APIRouter
 
-from backend.api.routes import auth, health, keywords, occupations, queries
+from backend.api.routes import (
+    auth,
+    health,
+    keywords,
+    occupations,
+    queries,
+    servers,
+)
 
 api_router = APIRouter(prefix="/api")
 api_router.include_router(health.router)
@@ -18,3 +25,4 @@ api_router.include_router(auth.router)
 api_router.include_router(occupations.router)
 api_router.include_router(keywords.router)
 api_router.include_router(queries.router)
+api_router.include_router(servers.router)
