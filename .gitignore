@@ -79,3 +79,7 @@ dump.rdb
 # ---------- Local data ----------
 pgdata/
 redisdata/
+
+# ---------- Operations ----------
+# Database dumps hold every row, including password hashes.
+/backups/
