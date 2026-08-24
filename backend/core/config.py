@@ -212,6 +212,26 @@ class Settings(BaseSettings):
     revalidate_unknown_after_days: int = 1
     revalidate_invalid_max_attempts: int = 3
 
+    # ---------- Sign-in throttling ----------
+    # A second line of defence behind the proxy's own rate limit, so the
+    # control does not depend on a particular proxy being in front.
+    #
+    # The per-address limit is tight: a person does not make twenty attempts in
+    # five minutes. The per-account one is deliberately loose and long, because
+    # a tight per-account limit is itself an attack — anyone could lock a known
+    # operator out by failing to sign in as them.
+    # Whether X-Forwarded-For may be believed. Off by default: a client can
+    # send that header itself, and trusting it unconditionally would let an
+    # attacker defeat the per-address counter by varying it — which is worse
+    # than having no counter. Turn it on only when a proxy that overwrites the
+    # header is genuinely in front.
+    trust_proxy_headers: bool = False
+
+    login_max_attempts_per_address: int = 20
+    login_address_window_seconds: int = 300
+    login_max_attempts_per_account: int = 50
+    login_account_window_seconds: int = 3600
+
     # ---------- Observability ----------
     log_level: str = "INFO"
     log_format: LogFormat = "console"

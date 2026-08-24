@@ -159,7 +159,11 @@ class RateLimiter:
     def slot(self, target: str) -> asyncio.Semaphore:
         """Concurrency guard for a target. Use as an async context manager."""
         state = self._state_for(target)
-        assert state.semaphore is not None
+        if state.semaphore is None:
+            # _state_for always builds one. An assert would have said so and
+            # would also have disappeared under python -O, turning this into
+            # an unguarded None used as a context manager.
+            raise RuntimeError(f"Rate limiter state for {target!r} has no concurrency guard.")
         return state.semaphore
 
     def reset(self, target: str | None = None) -> None:

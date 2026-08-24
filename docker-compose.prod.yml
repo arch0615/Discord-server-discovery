@@ -61,6 +61,9 @@ services:
       # Same-origin behind the proxy, so the cookie can be strict.
       AUTH_COOKIE_SECURE: "true"
       AUTH_COOKIE_SAMESITE: strict
+      # Nginx is in front here and overwrites X-Forwarded-For, so the address
+      # the throttle counts against is the real client rather than the proxy.
+      TRUST_PROXY_HEADERS: "true"
       # CORS is empty on purpose: with the API on the same origin as the
       # frontend, a cross-origin allowance would only widen what can reach it.
       BACKEND_CORS_ORIGINS: ""

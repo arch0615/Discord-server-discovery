@@ -68,7 +68,23 @@ def _describe(source_type: SourceType) -> SourceRead:
         )
 
     provider = provider_for(source_type)
-    assert provider is not None  # searchable_source_types guarantees it
+    if provider is None:
+        # searchable_source_types() should make this impossible. An assert
+        # would have expressed that, and would also have vanished under
+        # python -O, leaving an unguarded None to be dereferenced instead.
+        logger.error(
+            "A searchable source has no adapter",
+            extra={"source_type": source_type.value},
+        )
+        return SourceRead(
+            source_type=source_type,
+            name=source_type.value,
+            description=description,
+            searchable=False,
+            configured=False,
+            available=False,
+            reason="This source is registered but its adapter could not be built.",
+        )
 
     configured = provider.is_configured
     return SourceRead(

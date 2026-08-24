@@ -155,12 +155,43 @@ def create_app() -> FastAPI:
             )
             response.headers["X-Response-Time-Ms"] = f"{duration_ms:.2f}"
             response.headers["X-Request-ID"] = request_id
+            _apply_security_headers(response, settings)
             return response
 
     register_exception_handlers(app)
     app.include_router(api_router)
 
     return app
+
+
+def _apply_security_headers(response: Response, settings: Settings) -> None:
+    """Headers this service sets for itself.
+
+    Nginx sets these too, and in a deployment behind it they are redundant.
+    That is the point: the API is reachable directly in the development stack
+    and in any deployment fronted by something other than this project's proxy,
+    and a header that only exists when a particular proxy is present is one
+    that will eventually be missing.
+
+    No Content-Security-Policy here. This service answers JSON, not documents,
+    and a policy on an API response protects nothing while giving the false
+    impression the pages are covered — the proxy sets the one that matters.
+    """
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    # An API response has no business being framed.
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    # Authenticated JSON must never be held by a shared cache.
+    response.headers.setdefault("Cache-Control", "no-store")
+
+    if settings.is_production and settings.auth_cookie_secure:
+        # Only over HTTPS, and only in production. A browser that has seen this
+        # header refuses plain HTTP for the stated period and there is no way
+        # to withdraw it early, so sending it from a development server would
+        # break that developer's other local sites.
+        response.headers.setdefault(
+            "Strict-Transport-Security", "max-age=63072000; includeSubDomains"
+        )
 
 
 app = create_app()

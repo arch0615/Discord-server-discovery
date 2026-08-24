@@ -72,6 +72,22 @@ class RateLimitError(AppError):
     message = "Too many requests. Try again shortly."
 
 
+class TooManyAttemptsError(AppError):
+    """Too many recent sign-in attempts.
+
+    Says nothing about which limit was reached or whether the account exists;
+    either would tell an attacker something they did not have.
+    """
+
+    status_code = status.HTTP_429_TOO_MANY_REQUESTS
+    code = "too_many_attempts"
+    message = "Too many recent attempts. Try again shortly."
+
+    def __init__(self, retry_after: int = 0) -> None:
+        self.retry_after = retry_after
+        super().__init__(self.message)
+
+
 class ExternalServiceError(AppError):
     """An upstream source, search provider, or AI provider failed."""
 
@@ -97,7 +113,13 @@ def register_exception_handlers(app: FastAPI) -> None:
         # Deliberate errors are expected control flow; log at info unless 5xx.
         log = logger.exception if exc.status_code >= 500 else logger.info
         log("Application error", extra={"code": exc.code, "status": exc.status_code})
-        return _error_response(exc.status_code, exc.message, exc.code)
+
+        response = _error_response(exc.status_code, exc.message, exc.code)
+        # A 429 that does not say when to come back invites a tight retry loop.
+        retry_after = getattr(exc, "retry_after", 0)
+        if retry_after:
+            response.headers["Retry-After"] = str(int(retry_after))
+        return response
 
     @app.exception_handler(StarletteHTTPException)
     async def handle_http_exception(

@@ -6,13 +6,16 @@ from fastapi import APIRouter, Request, Response, status
 
 from backend.api.deps import AppSettings, CurrentUser, DbSession
 from backend.core.config import Settings
-from backend.core.errors import AuthenticationError
+from backend.core.errors import AuthenticationError, TooManyAttemptsError
+from backend.core.logging import get_logger
 from backend.core.security import TokenType, create_token, decode_token
 from backend.repositories.user import UserRepository
 from backend.schemas.auth import LoginRequest, LoginResponse, UserRead
 from backend.schemas.common import MessageResponse
 from backend.services.auth import AuthService
+from backend.services.throttle import LoginThrottle
 
+logger = get_logger(__name__)
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 # Refresh tokens are only ever sent to the refresh endpoint, so the cookie is
@@ -76,10 +79,14 @@ def _clear_session_cookies(response: Response, settings: Settings) -> None:
     "/login",
     response_model=LoginResponse,
     summary="Sign in",
-    responses={401: {"description": "Incorrect email or password"}},
+    responses={
+        401: {"description": "Incorrect email or password"},
+        429: {"description": "Too many recent attempts"},
+    },
 )
 async def login(
     payload: LoginRequest,
+    request: Request,
     response: Response,
     session: DbSession,
     settings: AppSettings,
@@ -88,16 +95,56 @@ async def login(
 
     The tokens are returned as httpOnly cookies rather than in the response
     body, so they are never available to page JavaScript.
+
+    Repeated failures are throttled here as well as at the proxy. The proxy is
+    the better place for it and stops the request sooner, but a control that
+    only works when a particular proxy is in front is one that will eventually
+    be absent.
     """
+    address = _client_address(request, settings)
+    throttle = LoginThrottle(settings)
+
+    decision = await throttle.check(email=payload.email, address=address)
+    if not decision.allowed:
+        # The message says nothing about which counter tripped or whether the
+        # account exists — either would tell an attacker something.
+        logger.warning("Refused a throttled sign-in attempt", extra={"address": address})
+        raise TooManyAttemptsError(retry_after=decision.retry_after)
+
     service = AuthService(session)
-    user = await service.authenticate(payload.email, payload.password)
+    try:
+        user = await service.authenticate(payload.email, payload.password)
+    except AuthenticationError:
+        await throttle.record_failure(email=payload.email, address=address)
+        raise
+
     access_token, refresh_token = service.issue_tokens(user)
 
     # The service updates last_login_at and may upgrade the password hash.
     await session.commit()
 
+    # Otherwise someone who mistyped four times and then succeeded would stay
+    # one attempt from a lockout for the rest of the window.
+    await throttle.clear(email=payload.email, address=address)
+
     _set_session_cookies(response, access_token, refresh_token, settings)
     return LoginResponse(user=UserRead.model_validate(user))
+
+
+def _client_address(request: Request, settings: Settings) -> str | None:
+    """The caller's address, trusting X-Forwarded-For only behind a proxy.
+
+    A client can send that header itself. Trusting it unconditionally would let
+    an attacker defeat the per-address counter by varying it, which is worse
+    than having no counter at all — so it is read only when the deployment says
+    a proxy is in front, and the leftmost entry is taken as the original client.
+    """
+    if settings.trust_proxy_headers:
+        forwarded = request.headers.get("X-Forwarded-For")
+        if forwarded:
+            return forwarded.split(",")[0].strip()[:64] or None
+
+    return request.client.host if request.client else None
 
 
 @router.post("/logout", response_model=MessageResponse, summary="Sign out")
