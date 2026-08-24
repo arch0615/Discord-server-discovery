@@ -7,6 +7,7 @@ Run locally with::
 
 from __future__ import annotations
 
+import re
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -17,12 +18,17 @@ from fastapi.middleware.cors import CORSMiddleware
 from backend import __version__
 from backend.api.router import api_router
 from backend.core.config import Settings, get_settings
+from backend.core.context import request_context
 from backend.core.database import dispose_engine
 from backend.core.errors import register_exception_handlers
 from backend.core.logging import configure_logging, get_logger
 from backend.core.redis import close_client
 
 logger = get_logger(__name__)
+
+#: A request id reaches the logs, so anything that is not a plain identifier
+#: is dropped rather than trusted.
+_SAFE_REQUEST_ID = re.compile(r"[^A-Za-z0-9._-]")
 
 
 @asynccontextmanager
@@ -88,7 +94,7 @@ def create_app() -> FastAPI:
         # confirm how much it got. Behind the reverse proxy the two are
         # same-origin and this is moot; a header a client reads should not
         # depend on the deployment topology to arrive.
-        expose_headers=["Content-Disposition", "X-Export-Rows"],
+        expose_headers=["Content-Disposition", "X-Export-Rows", "X-Request-ID"],
         max_age=600,
     )
 
@@ -96,25 +102,56 @@ def create_app() -> FastAPI:
     async def log_requests(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
     ) -> Response:
-        """Log one structured line per request with its duration."""
-        started = time.perf_counter()
-        response = await call_next(request)
-        duration_ms = (time.perf_counter() - started) * 1000
+        """Log one structured line per request, under a correlation id.
 
-        logger.info(
-            "%s %s %s",
-            request.method,
-            request.url.path,
-            response.status_code,
-            extra={
-                "method": request.method,
-                "path": request.url.path,
-                "status": response.status_code,
-                "duration_ms": round(duration_ms, 2),
-            },
-        )
-        response.headers["X-Response-Time-Ms"] = f"{duration_ms:.2f}"
-        return response
+        An inbound X-Request-ID is adopted rather than replaced, so a trace
+        started by a proxy or a client survives into this service's logs. The
+        id is echoed back on the response, which is what lets someone reporting
+        a problem hand over the one string that finds every line about it.
+        """
+        inbound = request.headers.get("X-Request-ID")
+        # A client-supplied value ends up in log files, so it is bounded and
+        # stripped of anything that could forge a second field in a line.
+        safe = _SAFE_REQUEST_ID.sub("", inbound or "")[:64] or None
+
+        with request_context(safe) as request_id:
+            started = time.perf_counter()
+            try:
+                response = await call_next(request)
+            except Exception:
+                # The handler logs the traceback; this records that the request
+                # ended, so a request with no completion line is unambiguously
+                # one that is still running.
+                duration_ms = (time.perf_counter() - started) * 1000
+                logger.warning(
+                    "%s %s failed",
+                    request.method,
+                    request.url.path,
+                    extra={
+                        "method": request.method,
+                        "path": request.url.path,
+                        "duration_ms": round(duration_ms, 2),
+                    },
+                )
+                raise
+
+            duration_ms = (time.perf_counter() - started) * 1000
+
+            logger.info(
+                "%s %s %s",
+                request.method,
+                request.url.path,
+                response.status_code,
+                extra={
+                    "method": request.method,
+                    "path": request.url.path,
+                    "status": response.status_code,
+                    "duration_ms": round(duration_ms, 2),
+                },
+            )
+            response.headers["X-Response-Time-Ms"] = f"{duration_ms:.2f}"
+            response.headers["X-Request-ID"] = request_id
+            return response
 
     register_exception_handlers(app)
     app.include_router(api_router)

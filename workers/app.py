@@ -17,9 +17,16 @@ from collections.abc import Awaitable, Coroutine
 from typing import Any
 
 from celery import Celery
-from celery.signals import setup_logging, worker_process_init, worker_process_shutdown
+from celery.signals import (
+    setup_logging,
+    task_postrun,
+    task_prerun,
+    worker_process_init,
+    worker_process_shutdown,
+)
 
 from backend.core.config import Settings, get_settings
+from backend.core.context import job_id_var, task_id_var, task_name_var
 from backend.core.logging import configure_logging, get_logger
 from workers.queues import TASK_ROUTES
 from workers.schedule import build_schedule
@@ -120,6 +127,46 @@ def _configure_worker_logging(**_kwargs: Any) -> None:
     makes correlating a failed request with the task it queued needlessly hard.
     """
     configure_logging(get_settings())
+
+
+@task_prerun.connect
+def _bind_task_context(
+    task_id: str | None = None,
+    task: Any = None,
+    args: Any = None,
+    kwargs: Any = None,
+    **_: Any,
+) -> None:
+    """Put a task's identity and its job into the logging context.
+
+    Every line a task emits — including from httpx, SQLAlchemy, and the crawler,
+    none of which know what a job is — then names the run it belongs to. That
+    is what makes "why did job 7 find nothing" answerable from the logs.
+
+    The job id is read from the task's own arguments rather than threaded
+    through every call: each stage already takes one, under that name.
+    """
+    task_id_var.set(task_id)
+    task_name_var.set(getattr(task, "name", None))
+
+    job_id = (kwargs or {}).get("job_id")
+    if job_id is None and args:
+        # Positionally, job_id is the argument named job_id in the signature.
+        names = getattr(getattr(task, "__wrapped__", task), "__code__", None)
+        if names is not None and "job_id" in names.co_varnames:
+            index = names.co_varnames.index("job_id")
+            if index < len(args):
+                job_id = args[index]
+
+    job_id_var.set(job_id if isinstance(job_id, int) else None)
+
+
+@task_postrun.connect
+def _clear_task_context(**_kwargs: Any) -> None:
+    """Clear it again, so a recycled process never mislabels the next task."""
+    task_id_var.set(None)
+    task_name_var.set(None)
+    job_id_var.set(None)
 
 
 @worker_process_init.connect

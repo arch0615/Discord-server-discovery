@@ -15,6 +15,7 @@ from collections.abc import MutableMapping
 from typing import Any
 
 from backend.core.config import Settings
+from backend.core.context import CorrelationFilter
 
 # Attributes present on every LogRecord; anything else was attached by a call
 # site through ``extra`` and belongs in the structured payload.
@@ -98,6 +99,10 @@ def configure_logging(settings: Settings) -> None:
     handler.setFormatter(
         JsonFormatter() if settings.log_format == "json" else ConsoleFormatter()
     )
+    # On the handler, not on a logger: this has to reach records emitted by
+    # SQLAlchemy, httpx and uvicorn, which know nothing about this project's
+    # loggers but whose lines are exactly the ones worth correlating.
+    handler.addFilter(CorrelationFilter())
 
     root = logging.getLogger()
     root.handlers.clear()

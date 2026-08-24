@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import text
+from sqlalchemy.exc import IntegrityError, OperationalError, SQLAlchemyError
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -93,6 +94,13 @@ async def session_scope() -> AsyncIterator[AsyncSession]:
     try:
         yield session
         await session.commit()
+    except SQLAlchemyError as error:
+        # Logged here rather than only at the caller: a database failure inside
+        # a worker task would otherwise surface as a bare Celery traceback with
+        # no indication of which statement or constraint was involved.
+        await session.rollback()
+        _log_database_error(error)
+        raise
     except Exception:
         await session.rollback()
         raise
@@ -111,6 +119,10 @@ async def get_db_session() -> AsyncIterator[AsyncSession]:
     session = factory()
     try:
         yield session
+    except SQLAlchemyError as error:
+        await session.rollback()
+        _log_database_error(error)
+        raise
     except Exception:
         await session.rollback()
         raise
@@ -157,3 +169,32 @@ async def check_database_health() -> DatabaseHealth:
         # The message may name a host or user; the readiness payload gets a
         # generic string and the detail goes to the log only.
         return DatabaseHealth(reachable=False, error=type(exc).__name__)
+
+
+def _log_database_error(error: SQLAlchemyError) -> None:
+    """Record a database failure with the detail needed to act on it.
+
+    An IntegrityError names the constraint that rejected the write, which is
+    almost always the answer; an OperationalError usually means the database is
+    unreachable, which is a different problem with a different fix. Separating
+    them in the log saves reading a traceback to tell which happened.
+    """
+    original = getattr(error, "orig", None)
+    context: dict[str, Any] = {
+        "error_type": type(error).__name__,
+        "driver_error": type(original).__name__ if original is not None else None,
+    }
+
+    if isinstance(error, IntegrityError):
+        # The constraint name, where the driver reports one.
+        diagnostic = getattr(original, "diag", None)
+        context["constraint"] = getattr(diagnostic, "constraint_name", None)
+        context["table"] = getattr(diagnostic, "table_name", None)
+        logger.warning("Database rejected a write", extra=context)
+        return
+
+    if isinstance(error, OperationalError):
+        logger.error("Database is unreachable or refused the connection", extra=context)
+        return
+
+    logger.error("Database error", extra=context)
