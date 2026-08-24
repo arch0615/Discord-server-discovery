@@ -65,15 +65,21 @@ def create_celery(settings: Settings | None = None) -> Celery:
         worker_prefetch_multiplier=settings.celery_prefetch_multiplier,
         task_time_limit=settings.celery_task_time_limit_seconds,
         task_soft_time_limit=settings.celery_task_soft_time_limit_seconds,
-        # Retry defaults. Individual tasks override where their failure mode
-        # differs, but nothing should retry forever by default.
+        # Retry defaults live on the tasks themselves, in workers/retries.py.
+        #
+        # They used to be here, as a task_annotations entry matching "*", and
+        # that was wrong in a way that was invisible: annotations override a
+        # task's own decorator, so every stage's carefully chosen max_retries
+        # was silently replaced by the global one. The Discord validator's
+        # single retry — deliberate, because retrying into a per-IP rate limit
+        # is how a temporary limit becomes a ban — had never taken effect.
+        #
+        # A ceiling still applies to anything that somehow retries without a
+        # policy, but it no longer overrides a stage that chose differently.
         task_annotations={
             "*": {
-                "max_retries": settings.celery_task_max_retries,
                 "default_retry_delay": 30,
-                "retry_backoff": True,
-                "retry_backoff_max": 600,
-                "retry_jitter": True,
+                "retry_backoff_max": settings.celery_task_max_retries * 120,
             }
         },
         # Restart a worker process periodically. Long-lived processes holding

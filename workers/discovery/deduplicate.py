@@ -12,6 +12,7 @@ from backend.models.server import DiscordInvite, DiscordServer
 from backend.services.discovery.deduplication import DeduplicationService
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
+from workers.retries import policy
 
 logger = get_logger(__name__)
 
@@ -102,7 +103,7 @@ async def deduplicate_sweep_for(session: AsyncSession, limit: int = 200) -> Task
     )
 
 
-@celery_app.task(name="workers.discovery.deduplicate.server", bind=True, max_retries=1)
+@celery_app.task(name="workers.discovery.deduplicate.server", bind=True, **policy())
 def deduplicate_server(self: Any, server_id: int) -> dict[str, Any]:
     """Celery entry point for :func:`deduplicate_server_for`."""
     del self

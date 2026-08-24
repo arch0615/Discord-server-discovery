@@ -20,6 +20,7 @@ from sources.discord.invites import extract_invites
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
 from workers.discord.validate import validate_invite
+from workers.retries import policy
 
 logger = get_logger(__name__)
 
@@ -140,7 +141,7 @@ async def extract_from_result_for(session: AsyncSession, result_id: int) -> Task
     )
 
 
-@celery_app.task(name="workers.discord.extract.from_result", bind=True, max_retries=2)
+@celery_app.task(name="workers.discord.extract.from_result", bind=True, **policy())
 def extract_from_result(self: Any, result_id: int) -> dict[str, Any]:
     """Celery entry point for :func:`extract_from_result_for`."""
     del self

@@ -23,6 +23,7 @@ from sources.registry import directory_for, directory_names
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
 from workers.crawler.crawl import fetch_page
+from workers.retries import policy
 
 logger = get_logger(__name__)
 
@@ -118,7 +119,13 @@ async def browse_all_directories_for(
     return TaskResult(ok=True, counts={"queued": len(names)}, ids=[])
 
 
-@celery_app.task(name="workers.discovery.browse_directory", bind=True, max_retries=1)
+@celery_app.task(
+    name="workers.discovery.browse_directory",
+    bind=True,
+    # A directory that declined is recorded rather than raised, so a retry
+    # here only ever covers a genuine outage.
+    **policy(max_retries=1),
+)
 def browse_directory(
     self: Any,
     directory: str,

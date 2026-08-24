@@ -37,19 +37,25 @@ from sources.directory.protections import (
     inspect,
     parse_content_signals,
 )
-from sources.errors import ProviderUnavailable
+from sources.errors import ProviderError, ProviderUnavailable
 from sources.http import build_client, default_headers
 from sources.rate_limit import RateLimiter, RateLimitPolicy
 
 logger = get_logger(__name__)
 
 
-class DirectoryBlocked(ProviderUnavailable):
+class DirectoryBlocked(ProviderError):
     """The directory served a challenge or refused us.
 
     Deliberately not retryable: retrying a challenge is how a polite crawler
     becomes an impolite one, and no amount of repetition turns a refusal into
     permission.
+
+    It descends from ProviderError rather than ProviderUnavailable, and that
+    is load-bearing rather than tidy. Celery's autoretry_for matches by
+    isinstance, so while this was a kind of "unavailable" — a class marked
+    retryable — a challenge was retried automatically, whatever the
+    ``retryable`` attribute below said. Being blocked is not an outage.
     """
 
     retryable = False

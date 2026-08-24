@@ -61,13 +61,44 @@ def test_worker_processes_are_recycled() -> None:
     assert app.conf.worker_max_tasks_per_child > 0  # type: ignore[attr-defined]
 
 
-def test_nothing_retries_forever_by_default() -> None:
-    app = _app()
-    defaults = app.conf.task_annotations["*"]  # type: ignore[attr-defined]
+def test_nothing_retries_forever() -> None:
+    """Every task has a bounded retry count.
 
-    assert defaults["max_retries"] > 0
-    assert defaults["retry_backoff"] is True
-    assert defaults["retry_jitter"] is True
+    This used to assert the same thing about the global task_annotations, and
+    that was the wrong place to look: annotations *override* a task's own
+    decorator, so a global max_retries silently replaced every stage's chosen
+    value. The limits live on the tasks now, in workers/retries.py, so this
+    asks the tasks.
+    """
+    import workers.classification.classify
+    import workers.crawler.crawl
+    import workers.discord.extract
+    import workers.discord.validate
+    import workers.discovery.directories
+    import workers.discovery.search  # noqa: F401
+
+    unbounded = [
+        name
+        for name, task in _app().tasks.items()
+        if not name.startswith("celery.")
+        and getattr(task, "autoretry_for", None)
+        and not (task.max_retries and task.max_retries > 0)
+    ]
+
+    assert unbounded == [], f"These would retry forever: {unbounded}"
+
+
+def test_the_global_annotation_does_not_override_a_stage() -> None:
+    """A per-task max_retries must be the one that applies.
+
+    The Discord validator asks for a single retry, because retrying into a
+    per-IP rate limit is how a temporary limit becomes a ban. While the global
+    annotation carried max_retries, that request had never taken effect.
+    """
+    defaults = _app().conf.task_annotations["*"]  # type: ignore[attr-defined]
+
+    assert "max_retries" not in defaults
+    assert "retry_backoff" not in defaults
 
 
 # ---------------------------------------------------------------------------

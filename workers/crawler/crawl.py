@@ -24,6 +24,7 @@ from sources.crawler.parser import parse_page
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
 from workers.discord.extract import extract_from_result
+from workers.retries import policy
 
 logger = get_logger(__name__)
 
@@ -130,7 +131,7 @@ async def outcome_counts_for(session: AsyncSession, job_id: int) -> TaskResult:
     return TaskResult(ok=True, counts=counts, ids=[])
 
 
-@celery_app.task(name="workers.crawler.fetch_page", bind=True, max_retries=2)
+@celery_app.task(name="workers.crawler.fetch_page", bind=True, **policy())
 def fetch_page(self: Any, result_id: int) -> dict[str, Any]:
     """Celery entry point for :func:`fetch_page_for`."""
     del self

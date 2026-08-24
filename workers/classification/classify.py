@@ -17,6 +17,7 @@ from classification.ai.registry import build_classifier
 from sources.signals import SignalReader
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
+from workers.retries import policy
 
 logger = get_logger(__name__)
 
@@ -145,7 +146,12 @@ async def classify_unscored_for(
     )
 
 
-@celery_app.task(name="workers.classification.classify_server", bind=True, max_retries=2)
+@celery_app.task(
+    name="workers.classification.classify_server",
+    bind=True,
+    # A classification costs money, so a failing one is not hammered.
+    **policy(max_retries=2),
+)
 def classify_server(
     self: Any,
     server_id: int,

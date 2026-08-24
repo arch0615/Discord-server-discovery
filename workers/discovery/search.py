@@ -15,6 +15,7 @@ from sources.registry import provider_for
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
 from workers.crawler.crawl import fetch_page
+from workers.retries import policy
 
 logger = get_logger(__name__)
 
@@ -22,7 +23,9 @@ logger = get_logger(__name__)
 @celery_app.task(
     name="workers.discovery.search.run_query",
     bind=True,
-    max_retries=2,
+    # Two rather than the default three: a query is paid, and a provider that
+    # failed twice is not usually one more attempt away from answering.
+    **policy(max_retries=2),
 )
 def run_query(self: Any, query_id: int, job_id: int | None = None) -> dict[str, Any]:
     """Execute one stored search query and persist its results.

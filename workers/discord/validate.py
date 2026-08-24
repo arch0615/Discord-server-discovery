@@ -20,6 +20,7 @@ from sources.discord.validator import (
 from workers.app import celery_app
 from workers.base import TaskResult, with_session
 from workers.classification.classify import classify_server
+from workers.retries import policy
 
 logger = get_logger(__name__)
 
@@ -173,7 +174,14 @@ async def revalidate_due_for(
     )
 
 
-@celery_app.task(name="workers.discord.validate.invite", bind=True, max_retries=1)
+@celery_app.task(
+    name="workers.discord.validate.invite",
+    bind=True,
+    # One retry only, and a long floor before it. Discord's limits are per IP
+    # and retrying into one is how a temporary limit becomes a ban — the
+    # scheduled revalidation pass will pick the invite up later regardless.
+    **policy(max_retries=1, retry_backoff=60),
+)
 def validate_invite(self: Any, invite_id: int) -> dict[str, Any]:
     """Celery entry point for :func:`validate_invite_for`.
 
