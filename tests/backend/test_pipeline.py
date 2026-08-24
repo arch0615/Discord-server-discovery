@@ -15,7 +15,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.enums import InviteStatus, JobStatus, KeywordType
+from backend.core.enums import InviteStatus, JobStatus, KeywordType, SourceType
 from backend.models.discovery import DiscoveryJob, SearchQuery, SearchResult
 from backend.models.occupation import Keyword, Occupation
 from backend.models.server import DiscordInvite, DiscordServer
@@ -516,3 +516,64 @@ async def test_extraction_still_works_without_the_cache(
 
 async def _missing(_name: str, _client: object | None = None) -> None:
     return None
+
+
+# ---------------------------------------------------------------------------
+# Throughput
+# ---------------------------------------------------------------------------
+
+
+async def test_extraction_reads_a_constant_number_of_times(
+    db_session: AsyncSession, monkeypatch: pytest.MonkeyPatch, _mocked_world: None
+) -> None:
+    """The stage must not issue a query per invite on the page.
+
+    A directory listing carries dozens, and the round trips were the cost of
+    the stage rather than the work: three queries per invite, so 120 for a page
+    of forty. Whatever the page holds, the reads are now a fixed two.
+    """
+    from sqlalchemy import event
+
+    from sources.crawler import cache as page_cache
+    from sources.crawler.parser import PageContent
+
+    links = [f"https://discord.gg/many{index:04d}" for index in range(30)]
+    page = PageContent(
+        url="https://listing.test/many",
+        title="A listing with many invites",
+        text=" ".join(links),
+        links=links,
+        link_text=dict.fromkeys(links, "Join"),
+    )
+
+    async def cached(_url: str) -> PageContent:
+        return page
+
+    monkeypatch.setattr(page_cache, "load", cached)
+
+    result = SearchResult(
+        url="https://listing.test/many",
+        source_type=SourceType.SEARCH_ENGINE,
+        title="A listing with many invites",
+    )
+    db_session.add(result)
+    await db_session.flush()
+
+    selects = 0
+
+    def count(_conn: object, _cursor: object, statement: str, *_rest: object) -> None:
+        nonlocal selects
+        if statement.lstrip().upper().startswith("SELECT"):
+            selects += 1
+
+    engine = db_session.get_bind()
+    sync_engine = getattr(engine, "sync_engine", engine)
+    event.listen(sync_engine, "before_cursor_execute", count)
+    try:
+        outcome = await extract_from_result_for(db_session, result.id)
+    finally:
+        event.remove(sync_engine, "before_cursor_execute", count)
+
+    assert outcome.counts["invites_new"] == 30
+    # Two batch reads, plus at most the search result itself.
+    assert selects <= 3, f"{selects} queries for 30 invites; it should be constant"

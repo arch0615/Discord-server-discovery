@@ -11,7 +11,6 @@ from backend.core.enums import InviteStatus
 from backend.core.logging import get_logger
 from backend.models.discovery import SearchResult
 from backend.models.server import DiscordInvite, DiscordServer, ServerSource
-from backend.services.discovery.deduplication import DeduplicationService
 from backend.services.discovery.orchestrator import bump
 from sources.crawler import cache as page_cache
 from sources.crawler.fetcher import PageFetcher
@@ -62,44 +61,63 @@ async def extract_from_result_for(session: AsyncSession, result_id: int) -> Task
     if not found:
         return TaskResult(ok=True, counts={"invites_found": 0}, ids=[])
 
-    dedup = DeduplicationService(session)
     created_servers: list[int] = []
     queued_invites: list[int] = []
     new_invites = 0
     known = 0
 
-    for invite in found:
-        existing = (
+    # Every lookup this loop needs, in two queries rather than three per
+    # invite. A directory listing carries dozens of invites, and the round
+    # trips were the cost of the stage rather than the work.
+    codes = [invite.code for invite in found]
+    existing_invites = {
+        row.invite_code: row
+        for row in (
             (
                 await session.execute(
-                    select(DiscordInvite).where(DiscordInvite.invite_code == invite.code)
+                    select(DiscordInvite).where(DiscordInvite.invite_code.in_(codes))
                 )
             )
             .scalars()
-            .first()
+            .all()
         )
+    }
+    attributed = set(
+        (
+            await session.execute(
+                select(ServerSource.server_id).where(ServerSource.source_url == result.url)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    for invite in found:
+        existing = existing_invites.get(invite.code)
 
         if existing is not None:
             known += 1
-            if existing.server_id is not None:
-                await _attach_source(session, existing.server_id, result, invite.context)
+            if existing.server_id is not None and existing.server_id not in attributed:
+                _add_source(session, existing.server_id, result, invite.context)
+                attributed.add(existing.server_id)
             continue
 
-        match = await dedup.find_existing(invite_codes=[invite.code])
-        server = match.server
-
-        if server is None:
-            # Named from the page for now. The real community name arrives
-            # when the invite is validated.
-            server = DiscordServer(
-                name=(page.title or invite.code)[:200],
-                description=invite.context,
-                keyword_score=0,
-                relevance_score=0,
-            )
-            session.add(server)
-            await session.flush()
-            created_servers.append(server.id)
+        # No lookup for an existing community here. It would ask whether any
+        # server owns this invite code, and the batch query above has already
+        # established that no invite with this code exists at all — so the
+        # answer is always no, and asking cost a query per new invite.
+        #
+        # Named from the page for now. The real community name arrives when
+        # the invite is validated.
+        server = DiscordServer(
+            name=(page.title or invite.code)[:200],
+            description=invite.context,
+            keyword_score=0,
+            relevance_score=0,
+        )
+        session.add(server)
+        await session.flush()
+        created_servers.append(server.id)
 
         record = DiscordInvite(
             server_id=server.id,
@@ -111,7 +129,9 @@ async def extract_from_result_for(session: AsyncSession, result_id: int) -> Task
         await session.flush()
         queued_invites.append(record.id)
 
-        await _attach_source(session, server.id, result, invite.context)
+        if server.id not in attributed:
+            _add_source(session, server.id, result, invite.context)
+            attributed.add(server.id)
         new_invites += 1
 
     await bump(
@@ -148,7 +168,7 @@ def extract_from_result(self: Any, result_id: int) -> dict[str, Any]:
     return with_session(lambda session: extract_from_result_for(session, result_id)).to_dict()
 
 
-async def _attach_source(
+def _add_source(
     session: AsyncSession,
     server_id: int,
     result: SearchResult,
@@ -158,22 +178,11 @@ async def _attach_source(
 
     Every discovery is kept even when the community is already known — that
     table is what makes source effectiveness measurable (use case UC-20).
-    """
-    existing = (
-        (
-            await session.execute(
-                select(ServerSource).where(
-                    ServerSource.server_id == server_id,
-                    ServerSource.source_url == result.url,
-                )
-            )
-        )
-        .scalars()
-        .first()
-    )
-    if existing is not None:
-        return
 
+    Synchronous, and it does not check for an existing row: the caller holds
+    the set of server ids already attributed to this page, read in one query
+    before the loop rather than one per invite.
+    """
     session.add(
         ServerSource(
             server_id=server_id,

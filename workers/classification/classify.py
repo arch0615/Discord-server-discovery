@@ -65,20 +65,24 @@ async def classify_server_for(
     )
 
     # Whether the site this community was found on permits its content being
-    # shown to a model. Cached per origin, so this is free after the first
-    # community from a given host.
+    # shown to a model. Deferred rather than resolved here: answering costs a
+    # robots.txt request, and the service only asks when the model would
+    # actually run — which most candidates never reach.
     source_url = source.source_url if source else None
-    signals = SignalReader()
-    try:
-        permitted = (await signals.for_url(source_url)).permits_ai_input
-    finally:
-        await signals.close()
 
-    if not permitted:
-        logger.info(
-            "Source declines AI input; scoring by keywords only",
-            extra={"server_id": server.id, "page_url": source_url},
-        )
+    async def ai_input_permitted() -> bool:
+        signals = SignalReader()
+        try:
+            permitted = (await signals.for_url(source_url)).permits_ai_input
+        finally:
+            await signals.close()
+
+        if not permitted:
+            logger.info(
+                "Source declines AI input; scoring by keywords only",
+                extra={"server_id": server.id, "page_url": source_url},
+            )
+        return permitted
 
     classifier = build_classifier()
     try:
@@ -90,7 +94,7 @@ async def classify_server_for(
             page_snippet=source.source_snippet if source else None,
             context=source.source_snippet if source else None,
             target_country=target_country,
-            ai_input_permitted=permitted,
+            ai_input_permitted=ai_input_permitted,
         )
     finally:
         await classifier.close()

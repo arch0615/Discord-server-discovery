@@ -585,7 +585,7 @@ async def test_a_source_declining_ai_input_is_still_discovered_and_scored(
         occupation=occupation,
         page_title="Warehouse workers discord",
         page_snippet="A community for warehouse staff to talk about shifts and pay.",
-        ai_input_permitted=False,
+        ai_input_permitted=_declines,
     )
 
     assert classifier.calls == 0, "content was sent to a classifier anyway"
@@ -608,7 +608,7 @@ async def test_the_reason_says_why_the_model_was_skipped(
         server,
         occupation=occupation,
         page_snippet="warehouse workers discord for night shift staff",
-        ai_input_permitted=False,
+        ai_input_permitted=_declines,
     )
 
     assert "ai-input=no" in (outcome.verdict.skipped_reason or "")
@@ -647,3 +647,65 @@ class _RecordingClassifier:
 
     async def close(self) -> None:
         return None
+
+
+async def _declines() -> bool:
+    """A source that publishes Content-Signal: ai-input=no."""
+    return False
+
+
+async def test_permission_is_not_asked_for_when_the_model_would_not_run(
+    db_session: AsyncSession,
+) -> None:
+    """Answering costs a robots.txt request; the answer only matters sometimes.
+
+    Most candidates fall below the keyword gate and never reach the model, so
+    asking their source's permission eagerly spent a request per classification
+    to decide something that changed nothing.
+    """
+    server, occupation = await _setup(
+        db_session,
+        name="Minecraft Bedwars",
+        description="A game server, nothing to do with warehouse work.",
+    )
+
+    asked = False
+
+    async def permission() -> bool:
+        nonlocal asked
+        asked = True
+        return True
+
+    outcome = await ClassificationService(db_session, _RecordingClassifier()).classify_server(
+        server, occupation=occupation, ai_input_permitted=permission
+    )
+
+    assert outcome.used_ai is False
+    assert asked is False, "the source's permission was looked up needlessly"
+
+
+async def test_permission_is_asked_for_when_the_model_would_run(
+    db_session: AsyncSession,
+) -> None:
+    server, occupation = await _setup(
+        db_session,
+        name="Warehouse Workers United",
+        description="A community for warehouse workers on the night shift.",
+    )
+
+    asked = False
+
+    async def permission() -> bool:
+        nonlocal asked
+        asked = True
+        return True
+
+    await ClassificationService(db_session, _RecordingClassifier()).classify_server(
+        server,
+        occupation=occupation,
+        page_title="warehouse workers discord",
+        page_snippet="A community for warehouse staff discussing pay and shifts.",
+        ai_input_permitted=permission,
+    )
+
+    assert asked is True

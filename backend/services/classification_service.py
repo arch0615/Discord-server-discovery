@@ -11,6 +11,7 @@ last one, so how a community's assessment changed over time is auditable
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -99,7 +100,7 @@ class ClassificationService:
         page_snippet: str | None = None,
         context: str | None = None,
         target_country: str | None = None,
-        ai_input_permitted: bool = True,
+        ai_input_permitted: Callable[[], Awaitable[bool]] | None = None,
     ) -> ClassificationOutcome:
         """Score, classify, and record one community.
 
@@ -108,10 +109,17 @@ class ClassificationService:
         verdict — which is a fact worth keeping, not an absence: it says the
         pipeline looked and decided this was not worth paying to examine.
 
-        ``ai_input_permitted`` is false when the source this community was found
-        on publishes ``Content-Signal: ai-input=no``. The community is still
-        discovered, scored, and ranked — keyword scoring is deterministic and
-        needs no model — but its content is not sent to one.
+        ``ai_input_permitted`` answers whether the source this community was
+        found on publishes ``Content-Signal: ai-input=no``. It is a callable
+        rather than a value because answering costs a robots.txt lookup, and
+        the answer only matters when the model would otherwise run — which is
+        the minority of candidates, since most fall below the keyword gate.
+        Asking eagerly meant a request per classification to decide something
+        that was usually irrelevant.
+
+        When the source declines, the community is still discovered, scored
+        and ranked — keyword scoring is deterministic and needs no model — but
+        its content is not sent to one.
         """
         buckets = await self._occupation_terms(occupation)
 
@@ -131,18 +139,21 @@ class ClassificationService:
         verdict = ClassificationVerdict.skipped("")
         skipped_reason: str | None = None
 
-        if not ai_input_permitted:
-            # The source said its content may not be fed to a model. Honoured
-            # even though the keyword score would have cleared the gate.
-            skipped_reason = (
-                "The source publishes Content-Signal: ai-input=no, so its "
-                "content was not sent to a classifier"
-            )
-            verdict = ClassificationVerdict.skipped(skipped_reason)
-        elif keyword.score < self.settings.ai_min_keyword_score:
+        if keyword.score < self.settings.ai_min_keyword_score:
+            # Checked first: it is free, and it decides the majority of
+            # candidates. Asking the source's permission before this would
+            # spend a request to learn something that changes nothing.
             skipped_reason = (
                 f"Keyword score {keyword.score} is below the "
                 f"{self.settings.ai_min_keyword_score} threshold for AI classification"
+            )
+            verdict = ClassificationVerdict.skipped(skipped_reason)
+        elif ai_input_permitted is not None and not await ai_input_permitted():
+            # The source said its content may not be fed to a model. Honoured
+            # even though the keyword score cleared the gate.
+            skipped_reason = (
+                "The source publishes Content-Signal: ai-input=no, so its "
+                "content was not sent to a classifier"
             )
             verdict = ClassificationVerdict.skipped(skipped_reason)
         else:
