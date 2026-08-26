@@ -18,6 +18,8 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { useOccupations, useSources, useStartDiscovery } from "@/lib/api/hooks";
 
+import { OccupationPicker } from "./occupation-picker";
+
 const SOURCE_LABELS: Record<string, string> = {
   search_engine: "Search API",
   reddit: "Reddit",
@@ -53,7 +55,7 @@ export function DiscoveryForm() {
   const catalogue = useSources();
   const start = useStartDiscovery();
 
-  const [occupationId, setOccupationId] = useState("");
+  const [occupationIds, setOccupationIds] = useState<number[]>([]);
   const [country, setCountry] = useState<string>(ANY);
   const [language, setLanguage] = useState<string>(ANY);
   const [sources, setSources] = useState<string[]>(["search_engine"]);
@@ -78,7 +80,7 @@ export function DiscoveryForm() {
   const queries = Number(maxQueries);
   const relevance = Number(minRelevance);
   const valid =
-    occupationId !== "" &&
+    occupationIds.length > 0 &&
     chosen.length > 0 &&
     Number.isFinite(queries) &&
     queries >= 1 &&
@@ -94,7 +96,7 @@ export function DiscoveryForm() {
         event.preventDefault();
         start.mutate(
           {
-            occupation_id: Number(occupationId),
+            occupation_ids: occupationIds,
             country: country === ANY ? undefined : country,
             language: language === ANY ? undefined : language,
             sources: chosen,
@@ -103,27 +105,30 @@ export function DiscoveryForm() {
             force_refresh: forceRefresh,
           },
           {
-            onSuccess: (job) => router.push(`/discovery/${job.id}`),
+            onSuccess: (jobs) => {
+              // One run goes straight to its own page; several go to the
+              // history, which is the only screen that shows them together.
+              router.push(
+                jobs.length === 1
+                  ? `/discovery/${jobs[0].id}`
+                  : "/discovery/history",
+              );
+            },
           },
         );
       }}
     >
       <Section title="Target" description="What this run is looking for.">
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-          <Field label="Occupation" htmlFor="occupation" required>
-            <Select value={occupationId} onValueChange={setOccupationId}>
-              <SelectTrigger id="occupation">
-                <SelectValue placeholder="Select an occupation" />
-              </SelectTrigger>
-              <SelectContent>
-                {(occupations.data ?? []).map((occupation) => (
-                  <SelectItem key={occupation.id} value={String(occupation.id)}>
-                    {occupation.name}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            {occupations.data?.length === 0 ? (
+          <Field label="Occupations" htmlFor="occupation" required>
+            <OccupationPicker
+              id="occupation"
+              occupations={occupations.data ?? []}
+              selected={occupationIds}
+              onChange={setOccupationIds}
+              loading={occupations.isPending}
+            />
+            {occupations.data?.length === 0 && !occupations.isPending ? (
               <p className="text-foreground-muted mt-1 text-caption">
                 No active occupations. Add one before running discovery.
               </p>
@@ -232,6 +237,13 @@ export function DiscoveryForm() {
             <p className="text-foreground-muted mt-1 text-caption">
               Highest-priority queries run first, so a small budget is still
               spent on the most promising ones.
+              {/* Stated because it is the opposite of what most forms do:
+                  ticking more occupations does not spend more. */}
+              {occupationIds.length > 1
+                ? ` Shared across ${occupationIds.length} runs — about ${Math.floor(
+                    (Number(maxQueries) || 0) / occupationIds.length,
+                  )} queries each, not ${maxQueries} apiece.`
+                : ""}
             </p>
           </Field>
 

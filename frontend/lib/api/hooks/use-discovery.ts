@@ -39,7 +39,11 @@ export function useDiscoveryJob(id: number) {
 }
 
 export interface StartDiscoveryInput {
-  readonly occupation_id: number;
+  /**
+   * One run is created per occupation, and they share `max_queries` rather
+   * than each receiving it. Ticking five must not cost five times as much.
+   */
+  readonly occupation_ids: readonly number[];
   readonly country?: string;
   readonly language?: string;
   readonly sources: readonly string[];
@@ -49,13 +53,18 @@ export interface StartDiscoveryInput {
   readonly force_refresh?: boolean;
 }
 
-/** Launches a discovery job (use case UC-09). */
+/**
+ * Launches discovery, one run per occupation named (use case UC-09).
+ *
+ * Always resolves to a list, even for a single occupation — a job is scoped to
+ * one occupation throughout, so a launch covering several is several runs.
+ */
 export function useStartDiscovery() {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: (input: StartDiscoveryInput) =>
-      api.post<DiscoveryJob>("/api/discovery/start", input),
+      api.post<DiscoveryJob[]>("/api/discovery/start", input),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.discovery.all });
     },

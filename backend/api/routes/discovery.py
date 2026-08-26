@@ -63,9 +63,9 @@ async def _to_read(session: AsyncSession, job: DiscoveryJob) -> DiscoveryJobRead
 
 @router.post(
     "/start",
-    response_model=DiscoveryJobRead,
+    response_model=list[DiscoveryJobRead],
     status_code=status.HTTP_202_ACCEPTED,
-    summary="Start a discovery job",
+    summary="Start a discovery run for each occupation named",
     responses={
         404: {"description": "No such occupation"},
         409: {"description": "The occupation is inactive"},
@@ -74,63 +74,81 @@ async def _to_read(session: AsyncSession, job: DiscoveryJob) -> DiscoveryJobRead
 )
 async def start_discovery(
     payload: DiscoveryStartRequest, session: DbSession, _user: RequireAdmin
-) -> DiscoveryJobRead:
-    """Launch a discovery run (use case UC-09).
+) -> list[DiscoveryJobRead]:
+    """Launch discovery, one run per occupation named (use case UC-09).
 
     Queries are generated synchronously so the operator learns immediately how
     many will run — including the case where none are due because they all ran
     recently, which is worth saying at launch rather than a minute later.
     Executing them happens in the background.
+
+    A launch naming several occupations produces several runs, because a job is
+    scoped to one occupation everywhere else: classification scores against
+    one, the dashboard groups by one, and a combined job would report totals
+    nobody could attribute or stop selectively. They share the query budget
+    rather than multiplying it.
+
+    Every run is prepared and committed before any work is dispatched. Half a
+    launch — some occupations started, others not — would be worse than none,
+    and much harder to reason about afterwards.
     """
     orchestrator = DiscoveryOrchestrator(session)
-    prepared = await orchestrator.prepare(payload)
-    job = prepared.job
+    prepared = await orchestrator.prepare_all(payload)
 
-    if not prepared.has_work:
-        job.status = JobStatus.COMPLETED
-        job.completed_at = datetime.now(UTC)
-        job.last_error = (
-            f"No queries were due. {prepared.skipped_recent} ran recently; "
-            "enable force refresh to run them again."
-        )
-        await session.commit()
-        return await _to_read(session, job)
+    for entry in prepared:
+        if not entry.has_work:
+            entry.job.status = JobStatus.COMPLETED
+            entry.job.completed_at = datetime.now(UTC)
+            entry.job.last_error = (
+                f"No queries were due. {entry.skipped_recent} ran recently; "
+                "enable force refresh to run them again."
+            )
 
-    # The queries must be committed before they are enqueued: a worker may pick
-    # one up immediately, and it reads the row from its own session.
+    # Committed before anything is enqueued: a worker may pick a query up
+    # immediately, and it reads the row from its own session.
     await session.commit()
 
     from sources.registry import directory_names
     from workers.discovery.directories import browse_directory
     from workers.discovery.search import run_query
 
-    try:
-        for query_id in prepared.query_ids:
-            run_query.delay(query_id, job.id)
+    runnable = [entry for entry in prepared if entry.has_work]
 
-        # Directories are read rather than queried, so they are dispatched
-        # directly. One task per directory: one being blocked or slow must not
-        # hold up the others.
-        if SourceType.DIRECTORY in prepared.browsable_sources:
-            for name in directory_names():
-                browse_directory.delay(name, job.occupation_id, job.id)
+    try:
+        for entry in runnable:
+            job = entry.job
+            for query_id in entry.query_ids:
+                run_query.delay(query_id, job.id)
+
+            # Directories are read rather than queried, so they are dispatched
+            # directly. One task per directory: one being blocked or slow must
+            # not hold up the others.
+            if SourceType.DIRECTORY in entry.browsable_sources:
+                for name in directory_names():
+                    browse_directory.delay(name, job.occupation_id, job.id)
     except (OSError, KombuError) as exc:
-        # The job is still PENDING here, so recording the failure is enough to
-        # keep it out of the running list. Marking it running first and then
-        # failing to publish would leave a job that shows progress forever.
-        job.status = JobStatus.FAILED
-        job.completed_at = datetime.now(UTC)
-        job.last_error = f"Could not reach the task queue: {exc}"
+        # Every run is failed, not just the one that was mid-dispatch. A launch
+        # that half-started would leave some jobs reporting progress they will
+        # never make, and the broker being unreachable affects all of them.
+        for entry in runnable:
+            entry.job.status = JobStatus.FAILED
+            entry.job.completed_at = datetime.now(UTC)
+            entry.job.last_error = f"Could not reach the task queue: {exc}"
         await session.commit()
-        logger.error("discovery.enqueue_failed", extra={"job_id": job.id, "error": str(exc)})
+
+        ids = [entry.job.id for entry in runnable]
+        logger.error("discovery.enqueue_failed", extra={"job_ids": ids, "error": str(exc)})
         raise ExternalServiceError(
             "The task queue is unreachable, so no work was started. "
-            f"Discovery job {job.id} was recorded as failed."
+            f"{'Discovery job' if len(ids) == 1 else 'Discovery jobs'} "
+            f"{', '.join(str(i) for i in ids)} recorded as failed."
         ) from exc
 
-    await orchestrator.mark_running(job)
+    for entry in runnable:
+        await orchestrator.mark_running(entry.job)
+
     await session.commit()
-    return await _to_read(session, job)
+    return [await _to_read(session, entry.job) for entry in prepared]
 
 
 @router.get("/jobs", response_model=Page[DiscoveryJobRead], summary="List jobs")

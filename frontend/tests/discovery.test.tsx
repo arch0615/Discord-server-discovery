@@ -126,7 +126,7 @@ describe("discovery form", () => {
     await user.click(screen.getByRole("combobox", { name: /occupation/i }));
 
     expect(
-      await screen.findByRole("option", { name: "Warehouse Worker" }),
+      await screen.findByRole("option", { name: /Warehouse Worker/ }),
     ).toBeInTheDocument();
     // active_only is what the hook must ask for; the server does the filtering.
     expect(vi.mocked(api.get)).toHaveBeenCalledWith(
@@ -178,27 +178,129 @@ describe("discovery form", () => {
   it("sends the chosen target and goes to the run", async () => {
     const user = userEvent.setup();
     vi.mocked(api.get).mockImplementation(formRoutes());
-    vi.mocked(api.post).mockResolvedValue({ ...JOB, id: 42 });
+    vi.mocked(api.post).mockResolvedValue([{ ...JOB, id: 42 }]);
 
     renderWithProviders(<DiscoveryForm />);
     await screen.findByText(/Search API/);
 
     await user.click(screen.getByRole("combobox", { name: /occupation/i }));
     await user.click(
-      await screen.findByRole("option", { name: "Warehouse Worker" }),
+      await screen.findByRole("option", { name: /Warehouse Worker/ }),
     );
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: /start discovery/i }));
 
     await waitFor(() =>
       expect(vi.mocked(api.post)).toHaveBeenCalledWith(
         "/api/discovery/start",
         expect.objectContaining({
-          occupation_id: 1,
+          occupation_ids: [1],
           sources: ["search_engine"],
         }),
       ),
     );
     expect(push).toHaveBeenCalledWith("/discovery/42");
+  });
+
+  it("launches one run per occupation and goes to the history", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get).mockImplementation(formRoutes());
+    vi.mocked(api.post).mockResolvedValue([
+      { ...JOB, id: 42 },
+      { ...JOB, id: 43, occupation_id: 2, occupation_name: "Nursing Assistant" },
+    ]);
+
+    renderWithProviders(<DiscoveryForm />);
+    await screen.findByText(/Search API/);
+
+    await user.click(screen.getByRole("combobox", { name: /occupation/i }));
+    await user.click(
+      await screen.findByRole("option", { name: /Warehouse Worker/ }),
+    );
+    await user.click(screen.getByRole("option", { name: /Nursing Assistant/ }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: /start discovery/i }));
+
+    await waitFor(() =>
+      expect(vi.mocked(api.post)).toHaveBeenCalledWith(
+        "/api/discovery/start",
+        expect.objectContaining({ occupation_ids: [1, 2] }),
+      ),
+    );
+    // Several runs have no single page to watch, so the history is where the
+    // operator can see all of them.
+    expect(push).toHaveBeenCalledWith("/discovery/history");
+  });
+
+  it("keeps the ticks in the order the list presents them", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get).mockImplementation(formRoutes());
+    vi.mocked(api.post).mockResolvedValue([{ ...JOB, id: 42 }]);
+
+    renderWithProviders(<DiscoveryForm />);
+    await screen.findByText(/Search API/);
+
+    await user.click(screen.getByRole("combobox", { name: /occupation/i }));
+    // Ticked in reverse: the budget split gives the remainder to the earliest
+    // id, so the order must come from the list rather than from the clicks.
+    await user.click(
+      await screen.findByRole("option", { name: /Nursing Assistant/ }),
+    );
+    await user.click(screen.getByRole("option", { name: /Warehouse Worker/ }));
+    await user.keyboard("{Escape}");
+    await user.click(screen.getByRole("button", { name: /start discovery/i }));
+
+    await waitFor(() =>
+      expect(vi.mocked(api.post)).toHaveBeenCalledWith(
+        "/api/discovery/start",
+        expect.objectContaining({ occupation_ids: [1, 2] }),
+      ),
+    );
+  });
+
+  it("un-ticks an occupation from its badge, without reopening the list", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get).mockImplementation(formRoutes());
+
+    renderWithProviders(<DiscoveryForm />);
+    await screen.findByText(/Search API/);
+
+    await user.click(screen.getByRole("combobox", { name: /occupation/i }));
+    await user.click(
+      await screen.findByRole("option", { name: /Warehouse Worker/ }),
+    );
+    await user.click(screen.getByRole("option", { name: /Nursing Assistant/ }));
+    await user.keyboard("{Escape}");
+
+    await user.click(screen.getByRole("button", { name: /Remove Warehouse/i }));
+
+    expect(
+      screen.queryByRole("button", { name: /Remove Warehouse/i }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /Remove Nursing/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("says the budget is shared once more than one is chosen", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get).mockImplementation(formRoutes());
+
+    renderWithProviders(<DiscoveryForm />);
+    await screen.findByText(/Search API/);
+
+    await user.click(screen.getByRole("combobox", { name: /occupation/i }));
+    await user.click(
+      await screen.findByRole("option", { name: /Warehouse Worker/ }),
+    );
+    // One occupation spends the whole budget, so there is nothing to explain.
+    expect(screen.queryByText(/Shared across/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("option", { name: /Nursing Assistant/ }));
+    // Two runs do not double the spend, and that is worth saying before launch.
+    expect(
+      await screen.findByText(/Shared across 2 runs/i),
+    ).toBeInTheDocument();
   });
 
   it("surfaces the server's reason when a launch is refused", async () => {
@@ -212,8 +314,9 @@ describe("discovery form", () => {
     await screen.findByText(/Search API/);
     await user.click(screen.getByRole("combobox", { name: /occupation/i }));
     await user.click(
-      await screen.findByRole("option", { name: "Warehouse Worker" }),
+      await screen.findByRole("option", { name: /Warehouse Worker/ }),
     );
+    await user.keyboard("{Escape}");
     await user.click(screen.getByRole("button", { name: /start discovery/i }));
 
     expect(await screen.findByText(/is inactive/)).toBeInTheDocument();
@@ -230,8 +333,9 @@ describe("discovery form", () => {
     await screen.findByText(/Search API/);
     await user.click(screen.getByRole("combobox", { name: /occupation/i }));
     await user.click(
-      await screen.findByRole("option", { name: "Warehouse Worker" }),
+      await screen.findByRole("option", { name: /Warehouse Worker/ }),
     );
+    await user.keyboard("{Escape}");
 
     const budget = screen.getByLabelText(/maximum queries/i);
     await user.clear(budget);

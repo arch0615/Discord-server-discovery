@@ -76,17 +76,47 @@ class DiscoveryOrchestrator:
     def __init__(self, session: AsyncSession) -> None:
         self.session = session
 
-    async def prepare(self, request: DiscoveryStartRequest) -> PreparedJob:
-        """Create a job and work out what it will search for.
+    async def prepare_all(self, request: DiscoveryStartRequest) -> list[PreparedJob]:
+        """Create one job per occupation the launch named.
+
+        A job is scoped to an occupation everywhere else in this application —
+        classification scores against one, the dashboard groups by one — so a
+        launch covering several produces several runs rather than one run with
+        totals nobody could attribute.
+
+        The query budget is the launch's, divided between them. Ticking five
+        occupations must not quietly cost five times as much.
+        """
+        budget = _split_evenly(request.occupation_ids, request.max_queries)
+        return [
+            await self.prepare(request, occupation_id=identifier, max_queries=share)
+            for identifier, share in budget.items()
+        ]
+
+    async def prepare(
+        self,
+        request: DiscoveryStartRequest,
+        *,
+        occupation_id: int | None = None,
+        max_queries: int | None = None,
+    ) -> PreparedJob:
+        """Create one job and work out what it will search for.
 
         Query generation happens here rather than in a worker so the operator
         gets immediate feedback: a job that would run zero queries — because
         every one ran recently — is worth saying so at launch rather than
         completing in silence a minute later.
+
+        ``occupation_id`` and ``max_queries`` default to the request's first
+        occupation and its whole budget, so a single-occupation launch reads
+        exactly as it did before.
         """
-        occupation = await OccupationRepository(self.session).get(request.occupation_id)
+        target = occupation_id if occupation_id is not None else request.occupation_ids[0]
+        query_budget = max_queries if max_queries is not None else request.max_queries
+
+        occupation = await OccupationRepository(self.session).get(target)
         if occupation is None:
-            raise NotFoundError(f"No occupation with id {request.occupation_id}.")
+            raise NotFoundError(f"No occupation with id {target}.")
         if not occupation.active:
             raise ConflictError(
                 f"{occupation.name} is inactive. Reactivate it before running "
@@ -99,7 +129,9 @@ class DiscoveryOrchestrator:
             country=request.country,
             language=request.language,
             sources=[source.value for source in request.sources],
-            max_queries=request.max_queries,
+            # The share this run was given, not the launch's total: a job
+            # that reported a budget it cannot spend would be lying.
+            max_queries=query_budget,
             min_relevance=request.min_relevance,
             triggered_by="manual",
         )
@@ -136,7 +168,7 @@ class DiscoveryOrchestrator:
         generated_total = 0
         skipped_total = 0
 
-        for source_type, budget in _split_budget(usable, request.max_queries).items():
+        for source_type, share in _split_budget(usable, query_budget).items():
             generated = await service.generate_for_occupation(
                 occupation.id,
                 country=request.country,
@@ -151,7 +183,7 @@ class DiscoveryOrchestrator:
                 source_type=source_type,
             )
             selected, skipped = service.select_due(
-                rows, limit=budget, force=request.force_refresh
+                rows, limit=share, force=request.force_refresh
             )
 
             generated_total += len(generated)
@@ -240,21 +272,27 @@ class DiscoveryOrchestrator:
         return job
 
 
-def _split_budget(sources: list[SourceType], total: int) -> dict[SourceType, int]:
-    """Divide a job's query budget across its sources.
+def _split_evenly[T](items: list[T], total: int) -> dict[T, int]:
+    """Divide a query budget across whatever it has to cover.
 
-    Evenly, with the remainder going to the earliest sources rather than being
-    dropped: a budget of 5 across 2 sources must run 5 queries, not 4. A job
-    with no usable source gets an empty plan, which the caller reports as
-    "nothing was due" rather than starting a job with nothing to do.
+    Evenly, with the remainder going to the earliest entries rather than being
+    dropped: a budget of 5 across 2 must spend 5, not 4. An empty list gets an
+    empty plan, which the caller reports as "nothing was due" rather than
+    starting work with nothing to do.
+
+    Used twice, at different levels: a launch's budget across its occupations,
+    and then each job's share across its sources.
     """
-    if not sources:
+    if not items:
         return {}
 
-    share, remainder = divmod(total, len(sources))
-    return {
-        source: share + (1 if index < remainder else 0) for index, source in enumerate(sources)
-    }
+    share, remainder = divmod(total, len(items))
+    return {item: share + (1 if index < remainder else 0) for index, item in enumerate(items)}
+
+
+def _split_budget(sources: list[SourceType], total: int) -> dict[SourceType, int]:
+    """A job's budget across its sources. See _split_evenly."""
+    return _split_evenly(sources, total)
 
 
 async def bump(session: AsyncSession, job_id: int | None, **increments: int) -> None:
