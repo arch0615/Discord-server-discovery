@@ -157,6 +157,22 @@ describe("server table", () => {
     expect(link.getAttribute("rel")).toContain("noopener");
   });
 
+  it("keeps the invite under the name as well as in the column", async () => {
+    vi.mocked(api.get).mockImplementation(
+      routes({ "/api/servers": page([server()]) }),
+    );
+
+    renderWithProviders(<ServerTable />);
+    await screen.findByText("Warehouse Workers United");
+
+    // Twice on purpose: the subtitle is where the eye already is when scanning
+    // names, and the column is what makes the URL copyable. One is a link, the
+    // other is not, which is how they are told apart here.
+    const shown = screen.getAllByText("discord.gg/abc123");
+    expect(shown).toHaveLength(2);
+    expect(shown.filter((node) => node.tagName === "A")).toHaveLength(1);
+  });
+
   it("copies the full URL, scheme included", async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);
