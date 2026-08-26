@@ -14,13 +14,20 @@ from dataclasses import dataclass
 
 #: Hosts Discord serves invites from, including the legacy domain and the
 #: staging/beta subdomains that appear in real links.
+#:
+#: discord.me is deliberately absent. It looks like one and is not: it is a
+#: third-party listing site, and its paths are its own page slugs. Treating
+#: discord.me/cna as an invite rewrites it to discord.gg/cna, which either
+#: resolves to an unrelated community that happens to hold that vanity code or
+#: to nothing at all. One crawl of a single discord.me page produced thirteen
+#: invented servers this way — tos, bot, bots, dm, random, answers,
+#: nsfw-guidelines and the rest of that site's own navigation.
 INVITE_HOSTS = (
     "discord.gg",
     "discord.com",
     "discordapp.com",
     "ptb.discord.com",
     "canary.discord.com",
-    "discord.me",
 )
 
 #: Path segments on discord.com that precede an invite code.
@@ -42,6 +49,7 @@ RESERVED_CODES = frozenset(
         "channels",
         "developers",
         "terms",
+        "tos",
         "privacy",
         "guidelines",
         "download",
@@ -87,7 +95,6 @@ _INVITE_PATTERN = re.compile(
         discord\.gg
       | discord(?:app)?\.com
       | (?:ptb|canary)\.discord\.com
-      | discord\.me
     )
     /
     (?:(?P<path>invite)/)?               # discord.com requires /invite/
@@ -146,7 +153,7 @@ def parse_invite_code(value: str) -> str | None:
 
     # discord.com and discordapp.com only serve invites under /invite/.
     # Without this, discord.com/login yields "login" as a code.
-    if host not in {"discord.gg", "discord.me"} and path is None:
+    if host != "discord.gg" and path is None:
         return None
 
     return code if is_valid_invite_code(code) else None

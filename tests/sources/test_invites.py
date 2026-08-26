@@ -220,3 +220,38 @@ def test_extraction_returns_the_documented_type() -> None:
     invites = extract_invites(text="discord.gg/typed1")
 
     assert isinstance(invites[0], ExtractedInvite)
+
+
+def test_discord_me_is_not_an_invite_host() -> None:
+    """discord.me is a listing site, and its paths are its own page slugs.
+
+    Reading them as invite codes rewrites discord.me/cna to discord.gg/cna,
+    which points either at an unrelated community holding that vanity code or
+    at nothing. One crawl of a single discord.me listing page invented thirteen
+    servers out of that site's own navigation before this was fixed.
+    """
+    assert parse_invite_code("https://discord.me/cna") is None
+    assert normalise_invite_url("https://discord.me/cna") is None
+    assert extract_invites(links=["https://discord.me/cna"]) == []
+
+
+@pytest.mark.parametrize(
+    "href",
+    [
+        "https://discord.me/tos",
+        "https://discord.me/bots",
+        "https://discord.me/nsfw-guidelines",
+        "https://discord.me/servers/tag/ccna",
+    ],
+)
+def test_a_listing_site_navigation_link_yields_no_invite(href: str) -> None:
+    assert extract_invites(links=[href]) == []
+
+
+def test_discord_own_terms_path_is_not_a_community() -> None:
+    """discord.gg/tos resolves to a real server, which is the trap.
+
+    It is linked from pages that mention Discord's terms, so it arrives looking
+    like a discovery rather than like a footer.
+    """
+    assert parse_invite_code("https://discord.gg/tos") is None
