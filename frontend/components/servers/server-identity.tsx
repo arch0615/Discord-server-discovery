@@ -4,16 +4,19 @@ import type { DiscordServer } from "@/lib/api/types";
 
 /**
  * Server identity cell (design architecture.txt section 20): a square icon,
- * the community name, and the invite or description beneath it.
+ * the community name, and its description beneath it.
+ *
+ * The invite URL used to sit on the second line. It has its own column now, and
+ * repeating it here would spend the widest cell in the table on a string
+ * already shown two columns along — the description is what the name alone does
+ * not tell you.
  *
  * Icons come from Discord's CDN as absolute URLs. A plain <img> is used rather
  * than next/image so a remote-host allowlist is not needed for every CDN the
  * data happens to contain; these are 32px thumbnails.
  */
 export function ServerIdentity({ server }: { readonly server: DiscordServer }) {
-  const secondary = server.primary_invite_url
-    ? server.primary_invite_url.replace(/^https?:\/\//, "")
-    : (server.description ?? "");
+  const secondary = server.description ?? "";
 
   return (
     <div className="flex min-w-0 items-center gap-2.5">

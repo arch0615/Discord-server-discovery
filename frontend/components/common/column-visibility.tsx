@@ -16,6 +16,7 @@ import {
 /** Human-readable labels for column ids that are not self-describing. */
 const LABELS: Record<string, string> = {
   name: "Server",
+  server_url: "Server URL",
   occupations: "Occupation",
   industry: "Industry",
   country: "Country",

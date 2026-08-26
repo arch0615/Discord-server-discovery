@@ -5,7 +5,7 @@
  * that would quietly mislead: a filter that does not narrow, a count that does
  * not match, an absent member count rendered as zero.
  */
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError, pending, routes } from "./api-mock";
 import {
@@ -63,6 +63,34 @@ function server(overrides: Record<string, unknown> = {}) {
   };
 }
 
+// jsdom exposes navigator.clipboard through a getter, so it can only be
+// replaced by redefining the property. The original is put back after each
+// test: leaving it stubbed would make a later test's result depend on the
+// order the file happened to run in.
+const realClipboard = Object.getOwnPropertyDescriptor(navigator, "clipboard");
+const realExecCommand = Object.getOwnPropertyDescriptor(document, "execCommand");
+
+function stubClipboard(value: unknown) {
+  Object.defineProperty(navigator, "clipboard", {
+    value,
+    configurable: true,
+    writable: true,
+  });
+}
+
+afterEach(() => {
+  if (realClipboard) {
+    Object.defineProperty(navigator, "clipboard", realClipboard);
+  } else {
+    Reflect.deleteProperty(navigator, "clipboard");
+  }
+  if (realExecCommand) {
+    Object.defineProperty(document, "execCommand", realExecCommand);
+  } else {
+    Reflect.deleteProperty(document, "execCommand");
+  }
+});
+
 function page(items: unknown[], total = items.length) {
   return { items, total, page: 1, page_size: 50, pages: 1 };
 }
@@ -111,6 +139,88 @@ describe("server table", () => {
 
     expect(await screen.findByText(/Unable to load/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
+  });
+
+  it("shows the server URL in its own column, without the scheme", async () => {
+    vi.mocked(api.get).mockImplementation(
+      routes({ "/api/servers": page([server()]) }),
+    );
+
+    renderWithProviders(<ServerTable />);
+
+    const link = await screen.findByRole("link", { name: "discord.gg/abc123" });
+    // The scheme is the same on every row, so it costs width and says nothing.
+    expect(link).toHaveAttribute("href", "https://discord.gg/abc123");
+    expect(link).toHaveAttribute("target", "_blank");
+    // A discovered invite is a third party's link, not an endorsement.
+    expect(link.getAttribute("rel")).toContain("nofollow");
+    expect(link.getAttribute("rel")).toContain("noopener");
+  });
+
+  it("copies the full URL, scheme included", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    stubClipboard({ writeText });
+    vi.mocked(api.get).mockImplementation(
+      routes({ "/api/servers": page([server()]) }),
+    );
+
+    renderWithProviders(<ServerTable />);
+    await screen.findByRole("link", { name: "discord.gg/abc123" });
+
+    await user.click(screen.getByRole("button", { name: /Copy the URL/ }));
+
+    // The shortened form is for reading; what is pasted has to be usable.
+    expect(writeText).toHaveBeenCalledWith("https://discord.gg/abc123");
+    expect(
+      await screen.findByRole("button", { name: /^Copied/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("copies over plain HTTP, where there is no clipboard API", async () => {
+    const user = userEvent.setup();
+    // navigator.clipboard is undefined outside a secure context, which is how
+    // this application is reached on an IP address.
+    stubClipboard(undefined);
+    const exec = vi.fn().mockReturnValue(true);
+    Object.defineProperty(document, "execCommand", {
+      value: exec,
+      configurable: true,
+      writable: true,
+    });
+    vi.mocked(api.get).mockImplementation(
+      routes({ "/api/servers": page([server()]) }),
+    );
+
+    renderWithProviders(<ServerTable />);
+    await screen.findByRole("link", { name: "discord.gg/abc123" });
+
+    await user.click(screen.getByRole("button", { name: /Copy the URL/ }));
+
+    expect(exec).toHaveBeenCalledWith("copy");
+    expect(
+      await screen.findByRole("button", { name: /^Copied/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("says nothing was found rather than showing an empty link", async () => {
+    vi.mocked(api.get).mockImplementation(
+      routes({
+        "/api/servers": page([
+          server({ primary_invite_url: null, invite_status: "unknown" }),
+        ]),
+      }),
+    );
+
+    renderWithProviders(<ServerTable />);
+    await screen.findByText("Warehouse Workers United");
+
+    expect(
+      screen.queryByRole("button", { name: /Copy the URL/ }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: /discord\.gg/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows an unknown member count as a dash, never as zero", async () => {

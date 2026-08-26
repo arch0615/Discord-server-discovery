@@ -9,6 +9,7 @@ import { formatCount, formatOptional, formatRelativeTime } from "@/lib/format";
 
 import { ServerIdentity } from "./server-identity";
 import { ServerRowActions } from "./server-row-actions";
+import { ServerUrl } from "./server-url";
 
 /**
  * Column definitions for the server table (design architecture.txt section 17).
@@ -46,6 +47,16 @@ export const serverColumns: ColumnDef<DiscordServer>[] = [
     header: "Server",
     enableHiding: false,
     cell: ({ row }) => <ServerIdentity server={row.original} />,
+  },
+  {
+    id: "server_url",
+    accessorFn: (row) => row.primary_invite_url ?? "",
+    header: "Server URL",
+    // The API sorts by an allowlist that has no URL in it, and an unknown sort
+    // silently falls back to relevance — a header that looked sortable would
+    // reorder the table by something other than what it named.
+    enableSorting: false,
+    cell: ({ row }) => <ServerUrl server={row.original} />,
   },
   {
     id: "occupations",
