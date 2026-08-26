@@ -83,3 +83,6 @@ redisdata/
 # ---------- Operations ----------
 # Database dumps hold every row, including password hashes.
 /backups/
+
+# Celery filesystem broker, created in the working tree at run time.
+/control/
