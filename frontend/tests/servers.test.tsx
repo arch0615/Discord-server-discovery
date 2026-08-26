@@ -173,6 +173,59 @@ describe("server table", () => {
     expect(shown.filter((node) => node.tagName === "A")).toHaveLength(1);
   });
 
+  it("shows the permanent channels link when the guild id is known", async () => {
+    vi.mocked(api.get).mockImplementation(
+      routes({ "/api/servers": page([server({ guild_id: "812345678901234567" })]) }),
+    );
+
+    renderWithProviders(<ServerTable />);
+
+    const permanent = await screen.findByRole("link", {
+      name: "discord.com/channels/812345678901234567",
+    });
+    expect(permanent).toHaveAttribute(
+      "href",
+      "https://discord.com/channels/812345678901234567",
+    );
+    // It looks like a way in and is not, so the title has to say so.
+    expect(permanent.getAttribute("title")).toContain("opens only for members");
+  });
+
+  it("omits the permanent link when no guild id has been resolved", async () => {
+    vi.mocked(api.get).mockImplementation(
+      routes({ "/api/servers": page([server({ guild_id: null })]) }),
+    );
+
+    renderWithProviders(<ServerTable />);
+    await screen.findByRole("link", { name: "discord.gg/abc123" });
+
+    // A guild id is only known once an invite has been resolved, so half a
+    // fresh corpus has none. An empty channels link would go nowhere.
+    expect(
+      screen.queryByRole("link", { name: /discord\.com\/channels/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("copies the invite and the permanent link separately", async () => {
+    const user = userEvent.setup();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    stubClipboard({ writeText });
+    vi.mocked(api.get).mockImplementation(
+      routes({ "/api/servers": page([server({ guild_id: "812345678901234567" })]) }),
+    );
+
+    renderWithProviders(<ServerTable />);
+    await screen.findByRole("link", { name: "discord.gg/abc123" });
+
+    await user.click(screen.getByRole("button", { name: /Copy the URL/ }));
+    expect(writeText).toHaveBeenLastCalledWith("https://discord.gg/abc123");
+
+    await user.click(screen.getByRole("button", { name: /Copy the permanent link/ }));
+    expect(writeText).toHaveBeenLastCalledWith(
+      "https://discord.com/channels/812345678901234567",
+    );
+  });
+
   it("copies the full URL, scheme included", async () => {
     const user = userEvent.setup();
     const writeText = vi.fn().mockResolvedValue(undefined);

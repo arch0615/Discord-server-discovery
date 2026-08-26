@@ -4,6 +4,7 @@ import { Check, Copy, ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 import type { DiscordServer } from "@/lib/api/types";
+import { cn } from "@/lib/utils";
 
 /**
  * Writes text to the clipboard, working outside a secure context.
@@ -56,8 +57,17 @@ async function copyText(value: string): Promise<boolean> {
  * a place in the row's action menu. The link is still a link, but the copy
  * button is what makes a list of these worth pasting somewhere else.
  */
-export function ServerUrl({ server }: { readonly server: DiscordServer }) {
-  const url = server.primary_invite_url;
+function UrlLine({
+  url,
+  copyLabel,
+  muted = false,
+  title,
+}: {
+  readonly url: string;
+  readonly copyLabel: string;
+  readonly muted?: boolean;
+  readonly title?: string;
+}) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -66,19 +76,6 @@ export function ServerUrl({ server }: { readonly server: DiscordServer }) {
   useEffect(() => () => {
     if (timer.current) clearTimeout(timer.current);
   }, []);
-
-  if (!url) {
-    return (
-      <span
-        className="text-foreground-muted"
-        title="No public invite has been found for this community yet"
-      >
-        —
-      </span>
-    );
-  }
-
-  const shown = url.replace(/^https?:\/\//, "");
 
   const onCopy = async () => {
     if (!(await copyText(url))) return;
@@ -95,10 +92,13 @@ export function ServerUrl({ server }: { readonly server: DiscordServer }) {
         // nofollow for the same reason the rest of the application uses it: a
         // discovered invite is a third party's link, not an endorsement.
         rel="noopener noreferrer nofollow"
-        title={url}
-        className="hover:text-primary max-w-[22ch] truncate text-table underline-offset-2 hover:underline"
+        title={title ?? url}
+        className={cn(
+          "hover:text-primary max-w-[22ch] truncate underline-offset-2 hover:underline",
+          muted ? "text-foreground-muted text-caption" : "text-table",
+        )}
       >
-        {shown}
+        {url.replace(/^https?:\/\//, "")}
       </a>
       <ExternalLink className="text-foreground-muted size-3 shrink-0" aria-hidden />
       <button
@@ -106,7 +106,7 @@ export function ServerUrl({ server }: { readonly server: DiscordServer }) {
         onClick={onCopy}
         // The label states the outcome rather than the icon, so a screen reader
         // hears the confirmation a sighted operator gets from the tick.
-        aria-label={copied ? `Copied ${url}` : `Copy the URL for ${server.name}`}
+        aria-label={copied ? `Copied ${url}` : copyLabel}
         className="text-foreground-muted hover:text-foreground hover:bg-surface-hover rounded-control p-1"
       >
         {copied ? (
@@ -115,6 +115,45 @@ export function ServerUrl({ server }: { readonly server: DiscordServer }) {
           <Copy className="size-3.5" aria-hidden />
         )}
       </button>
+    </div>
+  );
+}
+
+export function ServerUrl({ server }: { readonly server: DiscordServer }) {
+  const url = server.primary_invite_url;
+  // Only known once an invite has been resolved against Discord, so about half
+  // of a fresh corpus does not have one.
+  const permanent = server.guild_id
+    ? `https://discord.com/channels/${server.guild_id}`
+    : null;
+
+  if (!url && !permanent) {
+    return (
+      <span
+        className="text-foreground-muted"
+        title="No public invite has been found for this community yet"
+      >
+        —
+      </span>
+    );
+  }
+
+  return (
+    <div className="space-y-0.5">
+      {url ? (
+        <UrlLine url={url} copyLabel={`Copy the URL for ${server.name}`} />
+      ) : null}
+      {permanent ? (
+        <UrlLine
+          url={permanent}
+          muted
+          copyLabel={`Copy the permanent link for ${server.name}`}
+          // Said plainly, because it looks like a way in and is not: Discord
+          // shows this to members and nobody else. The invite above is the
+          // link that admits someone who has not joined.
+          title={`${permanent} — permanent link, opens only for members of this server`}
+        />
+      ) : null}
     </div>
   );
 }
