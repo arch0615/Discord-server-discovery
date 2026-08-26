@@ -29,12 +29,21 @@ function required(
 }
 
 export const env = {
-  /** Base URL the browser uses to reach the FastAPI backend. */
-  apiBaseUrl: required(
-    process.env.NEXT_PUBLIC_API_BASE_URL,
-    "NEXT_PUBLIC_API_BASE_URL",
-    "http://localhost:8000",
-  ),
+  /**
+   * Origin the browser uses to reach the FastAPI backend — an origin only,
+   * with no path.
+   *
+   * Every call site already asks for a path beginning `/api`, so this must not
+   * end in one: setting it to `/api` produces `/api/api/auth/login`, which
+   * 404s. That is not hypothetical — it shipped in the production compose
+   * file and was only found when the stack was first run from another machine.
+   *
+   * Empty is the same-origin case, and the right value whenever something
+   * proxies `/api` to the backend: Nginx in production, the Next rewrite in
+   * next.config.ts otherwise. It is deliberately allowed to be empty, because
+   * "" is a real configuration rather than a missing one.
+   */
+  apiBaseUrl: (process.env.NEXT_PUBLIC_API_BASE_URL ?? "").replace(/\/+$/, ""),
 
   /** Product name shown in the sidebar, header, and document title. */
   appName: required(

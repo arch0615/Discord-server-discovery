@@ -184,7 +184,7 @@ jobs:
         env:
           # The same values the production image is built with, so a build that
           # only works with a permissive configuration fails here.
-          NEXT_PUBLIC_API_BASE_URL: /api
+          NEXT_PUBLIC_API_BASE_URL: ""
           NEXT_PUBLIC_APP_NAME: Workforce Intel
           NEXT_PUBLIC_ENVIRONMENT: production
         run: npm run build
@@ -342,7 +342,7 @@ jobs:
           context: .
           file: docker/frontend.Dockerfile
           build-args: |
-            NEXT_PUBLIC_API_BASE_URL=/api
+            NEXT_PUBLIC_API_BASE_URL=
             NEXT_PUBLIC_APP_NAME=Workforce Intel
             NEXT_PUBLIC_ENVIRONMENT=production
           push: false

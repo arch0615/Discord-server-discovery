@@ -41,6 +41,15 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Everything except Next.js internals, static assets, and the favicon.
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|webp)$).*)"],
+  // Everything except Next.js internals, static assets, the favicon — and
+  // /api, which is proxied to the backend.
+  //
+  // This middleware guards *pages*: it redirects a signed-out visitor to the
+  // sign-in form. Applying that to an API call is wrong in a way that is hard
+  // to debug from the client, because a fetch expecting JSON receives a 307 to
+  // an HTML page instead of the 401 it knows how to handle. The API
+  // authenticates every request itself and already answers 401 correctly.
+  matcher: [
+    "/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|webp)$).*)",
+  ],
 };

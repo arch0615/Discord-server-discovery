@@ -18,6 +18,27 @@ const nextConfig: NextConfig = {
 
   poweredByHeader: false,
 
+  /**
+   * Proxy /api to the backend, so the browser only ever talks to this origin.
+   *
+   * Without it the browser is told to call the API's own absolute URL, which
+   * only resolves on the machine the API runs on — anyone reaching this from
+   * another device gets ERR_CONNECTION_REFUSED against their own localhost.
+   *
+   * Same-origin is also what the session cookie needs: it is httpOnly and
+   * SameSite, so the browser only sends it back to the origin that set it.
+   * This is the same path split Nginx performs in production, done by Next
+   * for deployments that are not running the full proxy.
+   *
+   * Set NEXT_PUBLIC_API_BASE_URL=/api to use it. Point API_PROXY_TARGET at
+   * the backend; it is read on the server only and never reaches the bundle,
+   * so it may name a host the public cannot reach.
+   */
+  async rewrites() {
+    const target = process.env.API_PROXY_TARGET ?? "http://127.0.0.1:8000";
+    return [{ source: "/api/:path*", destination: `${target}/api/:path*` }];
+  },
+
   async headers() {
     return [
       {

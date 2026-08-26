@@ -26,7 +26,10 @@ FROM node:22-bookworm-slim AS builder
 
 WORKDIR /app
 
-ARG NEXT_PUBLIC_API_BASE_URL=/api
+# Empty means same-origin: Nginx proxies /api to the backend, and every
+# call site already asks for a path beginning /api. Setting this to "/api"
+# produces /api/api/... and 404s.
+ARG NEXT_PUBLIC_API_BASE_URL=
 ARG NEXT_PUBLIC_APP_NAME="Workforce Intel"
 ARG NEXT_PUBLIC_SENTRY_DSN=""
 ARG NEXT_PUBLIC_ENVIRONMENT=production

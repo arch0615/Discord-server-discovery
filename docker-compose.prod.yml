@@ -117,7 +117,10 @@ services:
         # The path, not a URL. This is what puts the API on the same origin as
         # the pages, and it is baked into the bundle at build time — changing
         # it later means rebuilding the image, not restarting the container.
-        NEXT_PUBLIC_API_BASE_URL: /api
+        # Empty, not "/api". Nginx already proxies /api to the backend and
+        # every call site asks for a path beginning /api, so a base of
+        # "/api" would produce /api/api/... and 404 on every request.
+        NEXT_PUBLIC_API_BASE_URL: ""
         NEXT_PUBLIC_ENVIRONMENT: production
         NEXT_PUBLIC_SENTRY_DSN: ${NEXT_PUBLIC_SENTRY_DSN:-}
 

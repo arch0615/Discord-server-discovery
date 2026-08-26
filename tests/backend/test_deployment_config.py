@@ -148,11 +148,54 @@ def test_production_requires_its_secrets() -> None:
 
 
 def test_the_frontend_is_built_same_origin_in_production() -> None:
-    """The httpOnly cookie only works because the API is the same site."""
+    """The httpOnly cookie only works because the API is the same site.
+
+    Empty, not "/api". Every call site already asks for a path beginning
+    `/api`, so a base of "/api" yields `/api/api/auth/login` and 404s on every
+    request. That shipped here and was only caught when the stack was first
+    opened from another machine.
+    """
     compose = _load("docker-compose.prod.yml")
     args = compose["services"]["frontend"]["build"]["args"]
 
-    assert args["NEXT_PUBLIC_API_BASE_URL"] == "/api"
+    assert args["NEXT_PUBLIC_API_BASE_URL"] == ""
+
+
+def test_the_api_base_url_never_carries_a_path() -> None:
+    """It is an origin. A path on it is duplicated onto every request."""
+    import re
+    from pathlib import Path as _Path
+
+    root = _Path(__file__).resolve().parents[2]
+    offenders: list[str] = []
+
+    for name in (
+        "docker-compose.yml",
+        "docker-compose.prod.yml",
+        "docker/frontend.Dockerfile",
+        ".github/workflows/ci.yml",
+    ):
+        for line_no, line in enumerate((root / name).read_text().splitlines(), 1):
+            if line.lstrip().startswith("#"):
+                continue
+            match = re.search(r"NEXT_PUBLIC_API_BASE_URL[:=]\s*(\S*)", line)
+            if not match:
+                continue
+            value = match.group(1).strip("\"'")
+            # ${VAR:-default} is checked through its default; a bare $VAR just
+            # forwards a value defined elsewhere, which this already checks
+            # wherever it is actually set.
+            if value.startswith("${") and ":-" in value:
+                value = value.split(":-", 1)[1].rstrip("}")
+            elif value.startswith("$"):
+                continue
+            if value and not value.startswith("http"):
+                offenders.append(f"{name}:{line_no} -> {value!r}")
+
+    assert offenders == [], (
+        "NEXT_PUBLIC_API_BASE_URL must be an origin or empty, never a path: "
+        + "; ".join(offenders)
+    )
 
 
 def test_the_nginx_template_is_mounted_where_the_image_reads_it() -> None:
