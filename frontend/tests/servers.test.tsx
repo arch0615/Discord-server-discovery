@@ -141,6 +141,23 @@ describe("server table", () => {
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
   });
 
+  it("clips a long name instead of widening the column", async () => {
+    const long = "Public Discord Servers tagged with Shipping | Discord Me";
+    vi.mocked(api.get).mockImplementation(
+      routes({ "/api/servers": page([server({ name: long })]) }),
+    );
+
+    renderWithProviders(<ServerTable />);
+
+    const name = await screen.findByRole("link", { name: long });
+    // truncate needs something to overflow, and an auto-laid-out table gives a
+    // column whatever its longest cell asks for. The cap is what makes it clip.
+    expect(name.className).toContain("truncate");
+    expect(name.closest("div")?.parentElement?.className).toMatch(/max-w-/);
+    // What is clipped has to stay reachable, or the row is simply missing data.
+    expect(name).toHaveAttribute("title", long);
+  });
+
   it("shows the server URL in its own column, without the scheme", async () => {
     vi.mocked(api.get).mockImplementation(
       routes({ "/api/servers": page([server()]) }),
