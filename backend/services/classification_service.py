@@ -279,8 +279,33 @@ class ClassificationService:
                 server.country = geography.country
                 server.country_confidence = geography.confidence
 
-        if occupation is not None and verdict.is_positive:
-            await self._link_occupation(server, occupation, verdict.confidence)
+        # Who decided this community belongs to the occupation, and on what.
+        #
+        # A model saying "relevant" is the strongest evidence and keeps its own
+        # confidence. But an installation with no API key never gets one: every
+        # verdict is a skip, is_positive is false for all of them, and the link
+        # could never be written at all. The keyword stage is the evidence that
+        # actually ran there, so it is allowed to make the call once it clears
+        # the same bar the system already uses to decide a community is worth a
+        # model's attention. Below that bar nothing is linked — labelling a
+        # gaming server "Warehouse Worker" because a warehouse query happened to
+        # surface it would be worse than leaving the column empty.
+        if occupation is not None:
+            if verdict.is_positive:
+                await self._link_occupation(
+                    server, occupation, verdict.confidence, assigned_by="ai"
+                )
+            elif (
+                not verdict.was_classified
+                and outcome.keyword.score >= self.settings.ai_min_keyword_score
+            ):
+                await self._link_occupation(
+                    server,
+                    occupation,
+                    # The 0-100 score read as a confidence, which is what it is.
+                    outcome.keyword.score / 100,
+                    assigned_by="keyword",
+                )
 
         await self.session.flush()
 
@@ -296,12 +321,19 @@ class ClassificationService:
         )
 
     async def _link_occupation(
-        self, server: DiscordServer, occupation: Occupation, confidence: float
+        self,
+        server: DiscordServer,
+        occupation: Occupation,
+        confidence: float,
+        *,
+        assigned_by: str,
     ) -> None:
         """Attach the community to the occupation it was found for.
 
-        Recorded as assigned by the classifier, so a later human correction is
-        distinguishable from a model's guess (use case UC-79).
+        ``assigned_by`` records what decided it — the classifier or the keyword
+        stage — so a later human correction stays distinguishable from either,
+        and so a label written without a model looking is not passed off as one
+        that had (use case UC-79).
         """
         existing = (
             (
@@ -320,7 +352,7 @@ class ClassificationService:
             # A human decision is never overwritten by a later model pass.
             if existing.assigned_by != "human":
                 existing.confidence = confidence
-                existing.assigned_by = "ai"
+                existing.assigned_by = assigned_by
             return
 
         self.session.add(
@@ -328,7 +360,7 @@ class ClassificationService:
                 server_id=server.id,
                 occupation_id=occupation.id,
                 confidence=confidence,
-                assigned_by="ai",
+                assigned_by=assigned_by,
             )
         )
 

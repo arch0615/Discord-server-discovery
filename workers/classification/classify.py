@@ -8,7 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.logging import get_logger
-from backend.models.discovery import DiscoveryJob
+from backend.models.discovery import DiscoveryJob, SearchQuery
 from backend.models.occupation import Occupation
 from backend.models.server import DiscordServer, ServerSource
 from backend.services.classification_service import ClassificationService
@@ -46,10 +46,6 @@ async def classify_server_for(
         # write scores nobody reads.
         return TaskResult(ok=True, counts={"skipped_merged": 1}, ids=[])
 
-    occupation = (
-        await session.get(Occupation, occupation_id) if occupation_id is not None else None
-    )
-
     # The page that found it usually carries more signal than the invite.
     source = (
         (
@@ -62,6 +58,45 @@ async def classify_server_for(
         )
         .scalars()
         .first()
+    )
+
+    # What the run was looking for, recovered from the community's own
+    # provenance when the caller did not say.
+    #
+    # This is not a convenience. The pipeline reaches this task through invite
+    # validation, which knows an invite id and nothing else, so every
+    # classification the live pipeline performed arrived with no occupation, no
+    # country and no query. That means no occupation keywords were loaded, so
+    # every community was scored against an empty term list, no occupation link
+    # was ever written, and geography had no hint to work from. Reading it back
+    # off the source fixes every entry point at once — validation, a backfill,
+    # a rescore — rather than threading four arguments through three tasks.
+    if occupation_id is None or query is None or target_country is None:
+        found_by = (
+            await session.get(SearchQuery, source.query_id)
+            if source is not None and source.query_id is not None
+            else None
+        )
+        if found_by is not None:
+            if occupation_id is None:
+                occupation_id = found_by.occupation_id
+            if query is None:
+                query = found_by.query
+            if target_country is None:
+                target_country = found_by.country
+
+    # A community found by browsing a directory has no query behind it, so the
+    # job is the only thing that knows what was being looked for.
+    if (occupation_id is None or target_country is None) and job_id is not None:
+        job = await session.get(DiscoveryJob, job_id)
+        if job is not None:
+            if occupation_id is None:
+                occupation_id = job.occupation_id
+            if target_country is None:
+                target_country = job.country
+
+    occupation = (
+        await session.get(Occupation, occupation_id) if occupation_id is not None else None
     )
 
     # Whether the site this community was found on permits its content being

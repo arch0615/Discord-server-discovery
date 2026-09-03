@@ -18,7 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.core.enums import InviteStatus, JobStatus, KeywordType, SourceType
 from backend.models.discovery import DiscoveryJob, SearchQuery, SearchResult
 from backend.models.occupation import Keyword, Occupation
-from backend.models.server import DiscordInvite, DiscordServer
+from backend.models.server import DiscordInvite, DiscordServer, ServerOccupation
 from backend.services.discovery.orchestrator import DiscoveryOrchestrator, bump
 from workers.classification.classify import classify_server_for
 from workers.crawler.crawl import fetch_page_for
@@ -305,6 +305,54 @@ async def test_a_query_becomes_a_scored_community(
     assert job.pages_crawled == 1
     assert job.invites_found == 1
     assert job.unique_servers == 1
+
+
+async def test_classification_recovers_the_run_from_the_community_itself(
+    db_session: AsyncSession, _mocked_world: None
+) -> None:
+    """Called the way the live pipeline calls it: with a server id and nothing else.
+
+    Invite validation is what queues classification, and it knows an invite and
+    no more — no occupation, no country, no query. Every classification the
+    running system performed arrived that way, so the scorer had no occupation
+    keywords to match, no occupation to link, and no country hint. The test
+    above hid it by passing all four arguments the pipeline never passes.
+    """
+    occupation = await _occupation(db_session)
+    started = await start_discovery_for(
+        db_session,
+        {
+            "occupation_id": occupation.id,
+            "country": "United States",
+            "sources": ["search_engine"],
+            "max_queries": 1,
+            "min_relevance": 60,
+        },
+    )
+    query = (await db_session.execute(select(SearchQuery).limit(1))).scalar_one()
+
+    search = await run_query_for(db_session, query.id, started.ids[0])
+    await fetch_page_for(db_session, search.ids[0])
+    await extract_from_result_for(db_session, search.ids[0])
+    invite = (await db_session.execute(select(DiscordInvite).limit(1))).scalar_one()
+    await validate_invite_for(db_session, invite.id)
+
+    # No occupation, no query, no country, no job — exactly what validation has.
+    classified = await classify_server_for(db_session, invite.server_id)
+    assert classified.ok is True
+
+    server = await db_session.get(DiscordServer, invite.server_id)
+    assert server is not None
+    # The occupation's keywords were loaded, so the score is not the zero a
+    # scorer produces when it has nothing to match against.
+    assert server.keyword_score > 0
+
+    link = (
+        await db_session.execute(
+            select(ServerOccupation).where(ServerOccupation.server_id == server.id)
+        )
+    ).scalar_one()
+    assert link.occupation_id == occupation.id
 
 
 async def test_a_job_completes_once_its_queries_are_processed(

@@ -123,11 +123,15 @@ KEYWORD_LIBRARY: dict[str, dict[KeywordType, tuple[str, ...]]] = {
         KeywordType.INDUSTRY: ("healthcare", "home care"),
     },
     "Restaurant Server": {
+        # Not the bare word "server". Every record in this corpus is a Discord
+        # *server*, so it matched almost everything and at primary weight — one
+        # gaming community scored 100 for "occupation +35 (server)". It gave
+        # this occupation more than twice the links of any other, all wrong.
+        # The four terms left say the job rather than the medium.
         KeywordType.PRIMARY: (
             "restaurant server",
             "waiter",
             "waitress",
-            "server",
             "restaurant worker",
         ),
         KeywordType.RELATED: ("tips", "front of house", "bartender", "food service"),

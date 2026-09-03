@@ -24,6 +24,7 @@ from classification.ai.base import (
     Relevance,
 )
 from classification.ai.errors import ClassifierUnavailable
+from classification.ai.null_classifier import NullClassifier
 from classification.scoring import (
     ABSTAINED_CEILING,
     CONTRADICTED_CEILING,
@@ -386,6 +387,94 @@ async def test_a_negative_verdict_does_not_link_the_occupation(
         )
     ).scalar_one()
     assert count == 0
+
+
+async def test_the_keyword_stage_links_when_no_model_looked(
+    db_session: AsyncSession,
+) -> None:
+    """An installation with no API key still labels what it can defend.
+
+    Every verdict there is a skip, so is_positive is false for all of them.
+    Gating the link on a model that never runs meant the occupation column
+    stayed empty on every row forever.
+    """
+    server, occupation = await _setup(
+        db_session,
+        name="Amazon Warehouse Workers",
+        description="Community for Amazon employees. Talk about shifts.",
+    )
+
+    outcome = await _service(db_session, NullClassifier("no API key")).classify_server(
+        server, occupation=occupation
+    )
+
+    assert outcome.used_ai is False
+    assert server.keyword_score >= 30
+
+    link = (
+        await db_session.execute(
+            select(ServerOccupation).where(ServerOccupation.server_id == server.id)
+        )
+    ).scalar_one()
+    assert link.occupation_id == occupation.id
+    # Not passed off as a model's judgement, because no model made one.
+    assert link.assigned_by == "keyword"
+    assert link.confidence == pytest.approx(server.keyword_score / 100)
+
+
+async def test_a_weak_keyword_score_links_nothing(
+    db_session: AsyncSession,
+) -> None:
+    """Labelling a gaming server "Warehouse Worker" because a warehouse query
+    happened to surface it is worse than leaving the column empty."""
+    server, occupation = await _setup(
+        db_session, name="Anime Club", description="Anime and manga fandom."
+    )
+
+    await _service(db_session, NullClassifier("no API key")).classify_server(
+        server, occupation=occupation
+    )
+
+    assert server.keyword_score < 30
+    count = (
+        await db_session.execute(
+            select(func.count())
+            .select_from(ServerOccupation)
+            .where(ServerOccupation.server_id == server.id)
+        )
+    ).scalar_one()
+    assert count == 0
+
+
+async def test_a_human_assignment_survives_a_keyword_pass(
+    db_session: AsyncSession,
+) -> None:
+    server, occupation = await _setup(
+        db_session,
+        name="Amazon Warehouse Workers",
+        description="Community for Amazon employees. Talk about shifts.",
+    )
+    db_session.add(
+        ServerOccupation(
+            server_id=server.id,
+            occupation_id=occupation.id,
+            confidence=1.0,
+            assigned_by="human",
+        )
+    )
+    await db_session.flush()
+
+    await _service(db_session, NullClassifier("no API key")).classify_server(
+        server, occupation=occupation
+    )
+
+    link = (
+        await db_session.execute(
+            select(ServerOccupation).where(ServerOccupation.server_id == server.id)
+        )
+    ).scalar_one()
+    assert link.assigned_by == "human"
+    assert link.confidence == 1.0
 
 
 async def test_geography_is_only_taken_from_a_positive_verdict(
