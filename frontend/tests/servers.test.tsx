@@ -51,6 +51,7 @@ function server(overrides: Record<string, unknown> = {}) {
     relevance_score: 88,
     relevance_band: "strong",
     review_status: "unreviewed",
+    join_status: "none",
     invite_status: "valid",
     primary_invite_url: "https://discord.gg/abc123",
     occupations: ["Warehouse Worker"],
@@ -237,6 +238,83 @@ describe("server table", () => {
     await screen.findByText("Warehouse Workers United");
 
     expect(screen.queryByTitle(/Found by a search for/)).not.toBeInTheDocument();
+  });
+
+  it("starts every community at None", async () => {
+    vi.mocked(api.get).mockImplementation(
+      routes({ "/api/servers": page([server()]) }),
+    );
+
+    renderWithProviders(<ServerTable />);
+
+    const control = await screen.findByRole("combobox", { name: /My state/ });
+    expect(control).toHaveTextContent("None");
+  });
+
+  it("records the state from the table, without a detour", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get).mockImplementation(
+      routes({ "/api/servers": page([server()]) }),
+    );
+    vi.mocked(api.patch).mockResolvedValue({ ...server(), join_status: "join" });
+
+    renderWithProviders(<ServerTable />);
+
+    await user.click(await screen.findByRole("combobox", { name: /My state/ }));
+    await user.click(await screen.findByRole("option", { name: "Join" }));
+
+    await waitFor(() =>
+      expect(vi.mocked(api.patch)).toHaveBeenCalledWith("/api/servers/1", {
+        join_status: "join",
+      }),
+    );
+    // Not a relevance verdict: sending one would file a judgement the operator
+    // never made, and blocking is reachable from the same table.
+    expect(vi.mocked(api.patch).mock.calls[0][1]).not.toHaveProperty(
+      "review_status",
+    );
+  });
+
+  it("shows the new state before the request comes back", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get).mockImplementation(
+      routes({ "/api/servers": page([server()]) }),
+    );
+    // Never settles, so what is on screen is the optimistic value alone.
+    vi.mocked(api.patch).mockImplementation(() => pending() as Promise<never>);
+
+    renderWithProviders(<ServerTable />);
+
+    await user.click(await screen.findByRole("combobox", { name: /My state/ }));
+    await user.click(await screen.findByRole("option", { name: "Bad" }));
+
+    // A select that waits for a round trip before showing the new value reads
+    // as broken when marking a run of fifty.
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: /My state/ }),
+      ).toHaveTextContent("Bad"),
+    );
+  });
+
+  it("puts the old state back when the request fails", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.get).mockImplementation(
+      routes({ "/api/servers": page([server({ join_status: "join" })]) }),
+    );
+    vi.mocked(api.patch).mockRejectedValue(new ApiError(500, "nope", "server_error"));
+
+    renderWithProviders(<ServerTable />);
+
+    await user.click(await screen.findByRole("combobox", { name: /My state/ }));
+    await user.click(await screen.findByRole("option", { name: "Bad" }));
+
+    // An optimistic value that survives a failure is a lie the operator acts on.
+    await waitFor(() =>
+      expect(
+        screen.getByRole("combobox", { name: /My state/ }),
+      ).toHaveTextContent("Join"),
+    );
   });
 
   it("clips a long name instead of widening the column", async () => {

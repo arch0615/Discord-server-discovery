@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { formatCount, formatOptional, formatRelativeTime } from "@/lib/format";
 
 import { ServerIdentity } from "./server-identity";
+import { ServerJoinStatus } from "./server-join-status";
 import { ServerRowActions } from "./server-row-actions";
 import { ServerUrl } from "./server-url";
 
@@ -179,6 +180,17 @@ export const serverColumns: ColumnDef<DiscordServer>[] = [
     header: "Invite",
     enableHiding: false,
     cell: ({ row }) => <InviteStatus status={row.original.invite_status} />,
+  },
+  {
+    accessorKey: "join_status",
+    header: "My state",
+    // Sorting would ask the API for a column its allowlist does not have, and
+    // an unknown sort there silently falls back to relevance.
+    enableSorting: false,
+    // Never hidden: an operator who cannot see what they have already dealt
+    // with will work through the same servers twice.
+    enableHiding: false,
+    cell: ({ row }) => <ServerJoinStatus server={row.original} />,
   },
   {
     accessorKey: "primary_source",

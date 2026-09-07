@@ -21,6 +21,25 @@ class InviteStatus(StrEnum):
     UNAVAILABLE = "unavailable"
 
 
+class JoinStatus(StrEnum):
+    """What the operator has done about a community, kept apart from whether it
+    is relevant.
+
+    ``ReviewStatus`` answers "does this belong in the research". This answers
+    "have I acted on it" — joined the server, or written it off after looking.
+    They move independently: a community can be plainly relevant and not joined
+    yet, or joined and turn out to be a dead room, and one field cannot say
+    both without losing one of them.
+
+    Nothing here joins anything. The operator joins a server themselves, in
+    their own Discord account, and records here that they did.
+    """
+
+    NONE = "none"
+    JOIN = "join"
+    BAD = "bad"
+
+
 class ReviewStatus(StrEnum):
     """Operator's manual verdict (use cases UC-37 to UC-39).
 

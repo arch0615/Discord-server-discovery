@@ -19,6 +19,7 @@ from pydantic import Field, computed_field
 
 from backend.core.enums import (
     InviteStatus,
+    JoinStatus,
     RelevanceBand,
     ReviewStatus,
     SourceType,
@@ -84,6 +85,10 @@ class DiscordServerRead(APIModel):
     relevance_score: Score = Field(description="Derived final score used for ranking")
 
     review_status: ReviewStatus = ReviewStatus.UNREVIEWED
+    join_status: JoinStatus = Field(
+        default=JoinStatus.NONE,
+        description="What the operator has done about this community",
+    )
     invite_status: InviteStatus = InviteStatus.UNKNOWN
     primary_invite_url: str | None
     occupations: list[str] = Field(

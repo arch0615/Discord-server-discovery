@@ -24,6 +24,7 @@ const LABELS: Record<string, string> = {
   member_count: "Members",
   relevance_score: "Relevance",
   invite_status: "Invite",
+  join_status: "My state",
   primary_source: "Source",
   first_discovered_at: "Discovered",
 };

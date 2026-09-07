@@ -27,7 +27,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from backend.core.enums import InviteStatus, ReviewStatus, SourceType
+from backend.core.enums import InviteStatus, JoinStatus, ReviewStatus, SourceType
 from backend.models.base import Base, TimestampMixin, enum_column
 
 if TYPE_CHECKING:
@@ -146,6 +146,17 @@ class DiscordServer(Base, TimestampMixin):
 
     review_status: Mapped[ReviewStatus] = mapped_column(
         enum_column(ReviewStatus), nullable=False, default=ReviewStatus.UNREVIEWED
+    )
+
+    # The operator's own progress, set from the table. Indexed because it is
+    # the column an operator working through a list sorts and filters on —
+    # "what have I not looked at yet" is the whole point of having it.
+    join_status: Mapped[JoinStatus] = mapped_column(
+        enum_column(JoinStatus),
+        nullable=False,
+        default=JoinStatus.NONE,
+        server_default=JoinStatus.NONE.value,
+        index=True,
     )
 
     first_discovered_at: Mapped[datetime] = mapped_column(

@@ -10,7 +10,7 @@ import type {
   Page,
   ServerFilters,
 } from "../types";
-import type { ReviewStatus } from "@/lib/domain";
+import type { JoinStatus, ReviewStatus } from "@/lib/domain";
 
 /** Paginated, filtered server list (use case UC-25 through UC-32). */
 export function useServers(filters: ServerFilters) {
@@ -43,6 +43,53 @@ export function useReviewServer() {
     mutationFn: ({ id, review }: { id: number; review: ReviewStatus }) =>
       api.patch<DiscordServer>(`/api/servers/${id}`, { review_status: review }),
     onSuccess: (_data, variables) => {
+      void queryClient.invalidateQueries({ queryKey: queryKeys.servers.all });
+      void queryClient.invalidateQueries({
+        queryKey: queryKeys.servers.detail(variables.id),
+      });
+    },
+  });
+}
+
+/**
+ * Records what the operator has done about a community.
+ *
+ * The row is updated in place before the request finishes. This is a marker
+ * flipped while reading down a list of fifty, and a select that waits for a
+ * round trip before showing the new value reads as broken; on failure the
+ * previous value is put back, so a lie never outlives the request.
+ */
+export function useSetJoinStatus() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, status }: { id: number; status: JoinStatus }) =>
+      api.patch<DiscordServer>(`/api/servers/${id}`, { join_status: status }),
+    onMutate: async ({ id, status }) => {
+      await queryClient.cancelQueries({ queryKey: queryKeys.servers.all });
+      const previous = queryClient.getQueriesData({
+        queryKey: queryKeys.servers.all,
+      });
+
+      queryClient.setQueriesData<Page<DiscordServer>>(
+        { queryKey: queryKeys.servers.all },
+        (page) =>
+          page && {
+            ...page,
+            items: page.items.map((server) =>
+              server.id === id ? { ...server, join_status: status } : server,
+            ),
+          },
+      );
+
+      return { previous };
+    },
+    onError: (_error, _variables, context) => {
+      for (const [key, data] of context?.previous ?? []) {
+        queryClient.setQueryData(key, data);
+      }
+    },
+    onSettled: (_data, _error, variables) => {
       void queryClient.invalidateQueries({ queryKey: queryKeys.servers.all });
       void queryClient.invalidateQueries({
         queryKey: queryKeys.servers.detail(variables.id),

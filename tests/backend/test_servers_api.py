@@ -438,6 +438,100 @@ async def test_the_search_that_found_it_is_not_repeated_per_source(
 
 
 # ---------------------------------------------------------------------------
+# Join status — the operator's own progress
+# ---------------------------------------------------------------------------
+
+
+async def test_a_community_starts_with_nothing_done_about_it(
+    admin_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    await _server(db_session)
+
+    row = (await admin_client.get("/api/servers")).json()["items"][0]
+
+    assert row["join_status"] == "none"
+
+
+async def test_the_operator_records_joining_a_community(
+    admin_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    server = await _server(db_session)
+
+    body = (
+        await admin_client.patch(
+            f"/api/servers/{server.id}", json={"join_status": "join"}
+        )
+    ).json()
+
+    assert body["join_status"] == "join"
+    row = (await admin_client.get("/api/servers")).json()["items"][0]
+    assert row["join_status"] == "join"
+
+
+async def test_join_status_can_be_set_without_a_verdict(
+    admin_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """The two are independent. Recording "I joined this" must not quietly
+    file a relevance verdict the operator never made."""
+    server = await _server(db_session)
+
+    body = (
+        await admin_client.patch(
+            f"/api/servers/{server.id}", json={"join_status": "bad"}
+        )
+    ).json()
+
+    assert body["join_status"] == "bad"
+    assert body["review_status"] == "unreviewed"
+    count = (
+        await db_session.execute(
+            select(func.count())
+            .select_from(ServerReview)
+            .where(ServerReview.server_id == server.id)
+        )
+    ).scalar_one()
+    assert count == 0
+
+
+async def test_a_verdict_still_works_without_a_join_status(
+    admin_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """The field was added to an endpoint that already had callers."""
+    server = await _server(db_session)
+
+    body = (
+        await admin_client.patch(
+            f"/api/servers/{server.id}", json={"review_status": "relevant"}
+        )
+    ).json()
+
+    assert body["review_status"] == "relevant"
+    assert body["join_status"] == "none"
+
+
+async def test_an_edit_naming_nothing_is_refused(
+    admin_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    server = await _server(db_session)
+
+    response = await admin_client.patch(f"/api/servers/{server.id}", json={})
+
+    assert response.status_code == 422
+
+
+async def test_an_unknown_join_status_is_refused(
+    admin_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    server = await _server(db_session)
+
+    response = await admin_client.patch(
+        f"/api/servers/{server.id}", json={"join_status": "maybe-later"}
+    )
+
+    assert response.status_code == 422
+
+
+# ---------------------------------------------------------------------------
 # Review (use cases UC-37 to UC-39, UC-80)
 # ---------------------------------------------------------------------------
 

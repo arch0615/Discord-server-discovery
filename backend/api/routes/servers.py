@@ -6,10 +6,10 @@ from datetime import datetime
 from typing import Annotated
 
 from fastapi import APIRouter, Query, status
-from pydantic import Field
+from pydantic import Field, model_validator
 
 from backend.api.deps import CurrentUser, DbSession, RequireResearcher
-from backend.core.enums import InviteStatus, ReviewStatus, SourceType
+from backend.core.enums import InviteStatus, JoinStatus, ReviewStatus, SourceType
 from backend.schemas.common import (
     DEFAULT_PAGE_SIZE,
     MAX_PAGE_SIZE,
@@ -33,14 +33,26 @@ MAX_BULK_REVIEW = 500
 class ServerUpdateRequest(APIModel):
     """Operator edits to a community.
 
-    Only the review verdict is editable. Discovered metadata and scores come
-    from the pipeline; a human overrides them by reviewing, which is stored
-    separately and leaves the classifier's own output intact so the
-    disagreement stays visible (use case UC-79).
+    Two things are editable, and they are separate on purpose. The review
+    verdict says whether the community belongs in the research; it is stored as
+    history and leaves the classifier's own output intact so a disagreement
+    stays visible (use case UC-79). The join status says what the operator has
+    done about it. Discovered metadata and scores are never editable — they
+    come from the pipeline.
+
+    Both are optional so either can be set alone. A request naming neither
+    changes nothing and says so.
     """
 
-    review_status: ReviewStatus
+    review_status: ReviewStatus | None = None
+    join_status: JoinStatus | None = None
     note: str | None = Field(default=None, max_length=1000)
+
+    @model_validator(mode="after")
+    def _something_to_do(self) -> ServerUpdateRequest:
+        if self.review_status is None and self.join_status is None:
+            raise ValueError("Name a review_status, a join_status, or both.")
+        return self
 
 
 class BulkReviewRequest(APIModel):
@@ -115,7 +127,7 @@ async def get_server(
 @router.patch(
     "/{server_id}",
     response_model=DiscordServerDetailRead,
-    summary="Review a server",
+    summary="Review a server or record what was done about it",
     responses={404: {"description": "No such server"}},
 )
 async def review_server(
@@ -124,14 +136,22 @@ async def review_server(
     session: DbSession,
     user: CurrentUser,
 ) -> DiscordServerDetailRead:
-    """Record an operator's verdict (use cases UC-37 to UC-39).
+    """Record an operator's verdict, what they did about it, or both.
 
-    Appended as history rather than replacing the last verdict, so a change of
-    mind is auditable. Marking a community blocked also adds it to the
-    blocklist, keyed so the block survives rediscovery.
+    A verdict is appended as history rather than replacing the last one, so a
+    change of mind is auditable, and marking a community blocked also adds it
+    to the blocklist so the block survives rediscovery. The join status carries
+    none of that: it is a working marker flipped from the table, and its
+    previous value is not something anyone needs to audit
+    (use cases UC-37 to UC-39).
     """
     service = ServerService(session)
-    await service.review(server_id, payload.review_status, user_id=user.id, note=payload.note)
+    if payload.review_status is not None:
+        await service.review(
+            server_id, payload.review_status, user_id=user.id, note=payload.note
+        )
+    if payload.join_status is not None:
+        await service.set_join_status(server_id, payload.join_status)
     await session.commit()
     return await service.detail(server_id)
 

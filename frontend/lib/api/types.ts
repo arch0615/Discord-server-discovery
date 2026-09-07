@@ -13,6 +13,7 @@
 import type {
   InviteStatus,
   JobStatus,
+  JoinStatus,
   RelevanceBand,
   ReviewStatus,
   SourceStatus,
@@ -115,6 +116,8 @@ export interface DiscordServer {
   readonly relevance_band: RelevanceBand;
 
   readonly review_status: ReviewStatus;
+  /** The operator's own progress. "none" until they say otherwise. */
+  readonly join_status: JoinStatus;
   readonly invite_status: InviteStatus;
   readonly primary_invite_url: string | null;
   /** Occupations this community was judged relevant to. Often empty. */

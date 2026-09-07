@@ -33,6 +33,12 @@ export type SourceStatus =
 /** Operator's manual verdict on a server (use case UC-37 through UC-39). */
 export type ReviewStatus = "unreviewed" | "relevant" | "maybe" | "irrelevant" | "blocked";
 
+/**
+ * What the operator has done about a server, as opposed to whether it belongs
+ * in the research. Set from the table while working through a list.
+ */
+export type JoinStatus = "none" | "join" | "bad";
+
 /** Relevance band derived from a 0-100 score (docs/CONVENTIONS.md section 7). */
 export type RelevanceBand =
   | "excellent"

@@ -7,7 +7,7 @@ from datetime import UTC, datetime
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.core.enums import InviteStatus, ReviewStatus
+from backend.core.enums import InviteStatus, JoinStatus, ReviewStatus
 from backend.core.errors import NotFoundError
 from backend.core.logging import get_logger
 from backend.models.discovery import SearchQuery
@@ -82,6 +82,7 @@ class ServerService:
             ai_confidence=server.ai_confidence,
             relevance_score=server.relevance_score,
             review_status=server.review_status,
+            join_status=server.join_status,
             invite_status=_best_invite_status(server),
             primary_invite_url=_primary_invite_url(server),
             occupations=[
@@ -183,6 +184,24 @@ class ServerService:
     # ------------------------------------------------------------------
     # Review (use cases UC-37 to UC-39, UC-79, UC-80)
     # ------------------------------------------------------------------
+
+    async def set_join_status(self, server_id: int, status: JoinStatus) -> DiscordServer:
+        """Record what the operator has done about a community.
+
+        Deliberately not part of ``review``: that appends an audit trail and
+        can add a blocklist entry, neither of which belongs to "I joined this".
+        This is a working marker the operator flips from the table while going
+        through a list, and rewriting it is not a decision anyone needs the
+        history of.
+        """
+        server = await self.get(server_id)
+        server.join_status = status
+        await self.session.flush()
+        logger.info(
+            "Set join status",
+            extra={"server_id": server.id, "join_status": status.value},
+        )
+        return server
 
     async def review(
         self,
