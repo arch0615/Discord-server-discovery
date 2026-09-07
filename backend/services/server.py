@@ -10,10 +10,13 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from backend.core.enums import InviteStatus, ReviewStatus
 from backend.core.errors import NotFoundError
 from backend.core.logging import get_logger
+from backend.models.discovery import SearchQuery
+from backend.models.occupation import Occupation
 from backend.models.server import (
     BlockedServer,
     DiscordServer,
     ServerReview,
+    ServerSource,
 )
 from backend.repositories.server import ServerRepository
 from backend.schemas.server import (
@@ -25,6 +28,21 @@ from backend.schemas.server import (
 )
 
 logger = get_logger(__name__)
+
+#: Strongest first. A community carrying both a human correction and a keyword
+#: match is described by the human one.
+_BASIS_ORDER = ("human", "ai", "keyword")
+
+
+def _strongest_basis(server: DiscordServer) -> str | None:
+    """What decided this community's occupations, at its most authoritative.
+
+    Reported so the table can tell a match on words apart from a judgement
+    something actually made. Without it a keyword hit on "waiter" in an esports
+    server reads exactly like a model having considered the question.
+    """
+    bases = {link.assigned_by for link in server.occupation_links}
+    return next((basis for basis in _BASIS_ORDER if basis in bases), None)
 
 
 class ServerService:
@@ -38,7 +56,9 @@ class ServerService:
     # Reading
     # ------------------------------------------------------------------
 
-    def summary(self, server: DiscordServer) -> DiscordServerRead:
+    def summary(
+        self, server: DiscordServer, found_for: list[str] | None = None
+    ) -> DiscordServerRead:
         """Flatten a community for the table.
 
         The invite status shown is the best any of its invites has: a community
@@ -69,6 +89,8 @@ class ServerService:
                 for link in server.occupation_links
                 if link.occupation is not None
             ],
+            occupations_assigned_by=_strongest_basis(server),
+            found_for=found_for or [],
             industry=server.industry,
             primary_source=_primary_source(server),
             first_discovered_at=server.first_discovered_at,
@@ -81,7 +103,39 @@ class ServerService:
     ) -> tuple[list[DiscordServerRead], int]:
         """One filtered, sorted page plus the total matching count."""
         rows, total = await self.repo.search(filters, page=page, page_size=page_size)
-        return [self.summary(row) for row in rows], total
+        found_for = await self._found_for([row.id for row in rows])
+        return [self.summary(row, found_for.get(row.id)) for row in rows], total
+
+    async def _found_for(self, server_ids: list[int]) -> dict[int, list[str]]:
+        """The occupations whose searches turned each community up.
+
+        Read from the query that found it rather than from the occupation
+        links, because those record a judgement and this records a fact. Every
+        discovered community has one, so this is what lets the column say
+        something true about every row instead of only the minority a
+        classifier has been able to vouch for.
+
+        One statement for the whole page. Walking each row's sources instead
+        would be fifty round trips to say the same thing.
+        """
+        if not server_ids:
+            return {}
+
+        rows = (
+            await self.session.execute(
+                select(ServerSource.server_id, Occupation.name)
+                .join(SearchQuery, SearchQuery.id == ServerSource.query_id)
+                .join(Occupation, Occupation.id == SearchQuery.occupation_id)
+                .where(ServerSource.server_id.in_(server_ids))
+                .distinct()
+                .order_by(ServerSource.server_id, Occupation.name)
+            )
+        ).all()
+
+        grouped: dict[int, list[str]] = {}
+        for server_id, name in rows:
+            grouped.setdefault(server_id, []).append(name)
+        return grouped
 
     async def get(self, server_id: int) -> DiscordServer:
         server = await self.repo.get_detail(server_id)
@@ -92,7 +146,7 @@ class ServerService:
     async def detail(self, server_id: int) -> DiscordServerDetailRead:
         """Everything known about one community (use case UC-33)."""
         server = await self.get(server_id)
-        summary = self.summary(server)
+        summary = self.summary(server, (await self._found_for([server_id])).get(server_id))
 
         latest = await self._latest_classification_reason(server_id)
 

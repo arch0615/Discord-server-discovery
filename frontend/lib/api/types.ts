@@ -117,7 +117,15 @@ export interface DiscordServer {
   readonly review_status: ReviewStatus;
   readonly invite_status: InviteStatus;
   readonly primary_invite_url: string | null;
+  /** Occupations this community was judged relevant to. Often empty. */
   readonly occupations: readonly string[];
+  /** What decided `occupations`: "human", "ai", "keyword", or null if none. */
+  readonly occupations_assigned_by: "human" | "ai" | "keyword" | null;
+  /**
+   * Occupations whose searches turned it up. Provenance rather than a
+   * judgement, and never empty for a discovered community.
+   */
+  readonly found_for: readonly string[];
   readonly industry: string | null;
   readonly primary_source: string | null;
 

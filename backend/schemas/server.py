@@ -86,7 +86,26 @@ class DiscordServerRead(APIModel):
     review_status: ReviewStatus = ReviewStatus.UNREVIEWED
     invite_status: InviteStatus = InviteStatus.UNKNOWN
     primary_invite_url: str | None
-    occupations: list[str] = Field(default_factory=list)
+    occupations: list[str] = Field(
+        default_factory=list,
+        description="Occupations this community was judged relevant to",
+    )
+    occupations_assigned_by: str | None = Field(
+        default=None,
+        description=(
+            "What decided the occupations above — 'human', 'ai' or 'keyword'. "
+            "The strongest basis among them, so the UI can avoid presenting a "
+            "keyword match as something a model vouched for"
+        ),
+    )
+    found_for: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Occupations whose searches turned this community up. Provenance, "
+            "not a judgement: every discovered community has at least one, and "
+            "it says where the row came from rather than what it is about"
+        ),
+    )
     industry: str | None
     primary_source: str | None
 

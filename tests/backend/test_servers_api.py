@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.core.enums import InviteStatus, ReviewStatus, SourceType
 from backend.models.classification import ClassificationResult
+from backend.models.discovery import SearchQuery
 from backend.models.occupation import Occupation
 from backend.models.server import (
     BlockedServer,
@@ -360,6 +361,80 @@ async def test_occupations_are_listed_on_a_community(
     row = (await admin_client.get("/api/servers")).json()["items"][0]
 
     assert row["occupations"] == ["Warehouse Worker"]
+
+
+async def test_a_community_reports_the_search_that_found_it(
+    admin_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """Provenance, not a judgement.
+
+    Only a minority of communities are ever judged relevant to an occupation,
+    so ``occupations`` alone leaves most rows blank. Every discovered community
+    was turned up by a search for something, and that is a fact worth stating.
+    """
+    occupation = Occupation(name="Warehouse Worker", category="Logistics")
+    db_session.add(occupation)
+    await db_session.flush()
+
+    query = SearchQuery(
+        occupation_id=occupation.id,
+        query="warehouse workers discord",
+        query_normalised="warehouse workers discord",
+        source_type=SourceType.SEARCH_ENGINE,
+    )
+    db_session.add(query)
+    await db_session.flush()
+
+    server = await _server(db_session)
+    db_session.add(
+        ServerSource(
+            server_id=server.id,
+            query_id=query.id,
+            source_type=SourceType.SEARCH_ENGINE,
+            source_url="https://example.test/found-here",
+        )
+    )
+    await db_session.flush()
+
+    row = (await admin_client.get("/api/servers")).json()["items"][0]
+
+    assert row["found_for"] == ["Warehouse Worker"]
+    # Nothing vouched for it, so the judgement stays empty.
+    assert row["occupations"] == []
+
+
+async def test_the_search_that_found_it_is_not_repeated_per_source(
+    admin_client: AsyncClient, db_session: AsyncSession
+) -> None:
+    """A community found five times by one occupation's queries is found for
+    one occupation, not five."""
+    occupation = Occupation(name="Warehouse Worker", category="Logistics")
+    db_session.add(occupation)
+    await db_session.flush()
+    server = await _server(db_session)
+
+    for index in range(3):
+        query = SearchQuery(
+            occupation_id=occupation.id,
+            query=f"warehouse discord {index}",
+            query_normalised=f"warehouse discord {index}",
+            source_type=SourceType.SEARCH_ENGINE,
+        )
+        db_session.add(query)
+        await db_session.flush()
+        db_session.add(
+            ServerSource(
+                server_id=server.id,
+                query_id=query.id,
+                source_type=SourceType.SEARCH_ENGINE,
+                source_url=f"https://example.test/page-{index}",
+            )
+        )
+    await db_session.flush()
+
+    row = (await admin_client.get("/api/servers")).json()["items"][0]
+
+    assert row["found_for"] == ["Warehouse Worker"]
 
 
 # ---------------------------------------------------------------------------

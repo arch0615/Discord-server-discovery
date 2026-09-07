@@ -5,6 +5,7 @@ import { InviteStatus, RelevanceBadge } from "@/components/status";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { DiscordServer } from "@/lib/api/types";
+import { cn } from "@/lib/utils";
 import { formatCount, formatOptional, formatRelativeTime } from "@/lib/format";
 
 import { ServerIdentity } from "./server-identity";
@@ -18,6 +19,13 @@ import { ServerUrl } from "./server-url";
  * survive longer as the viewport narrows. The responsive classes on each column
  * implement that priority directly.
  */
+/** How each basis describes itself in the occupation tooltip. */
+const BASIS_LABEL: Record<string, string> = {
+  human: "Assigned by a person:",
+  ai: "Judged relevant by the classifier to",
+  keyword: "Matched the keywords for",
+};
+
 export const serverColumns: ColumnDef<DiscordServer>[] = [
   {
     id: "select",
@@ -60,17 +68,53 @@ export const serverColumns: ColumnDef<DiscordServer>[] = [
   },
   {
     id: "occupations",
-    accessorFn: (row) => row.occupations.join(", "),
+    accessorFn: (row) =>
+      (row.occupations.length > 0 ? row.occupations : row.found_for).join(", "),
     header: "Occupation",
     enableSorting: false,
+    // Two different facts share this column, and they are drawn differently
+    // because conflating them would be a lie either way round.
+    //
+    // A solid badge means something decided this community belongs to that
+    // occupation. Only a minority of rows have one, so showing those alone
+    // left almost every cell empty. The tooltip names what decided it, because
+    // a keyword hit on "waiter" inside an esports server otherwise reads
+    // exactly like a model having considered the question and agreed.
+    //
+    // A dimmed, dashed badge means only that an occupation's search turned the
+    // row up — true of every discovered community, and the honest answer to
+    // "which occupation is this row here for". It is not a claim that the
+    // community is about that work: a warehouse query surfaces plenty of
+    // things that are not warehouses.
     cell: ({ row }) => {
-      const [first, ...rest] = row.original.occupations;
+      const {
+        occupations,
+        found_for: foundFor,
+        occupations_assigned_by: basis,
+      } = row.original;
+      const confirmed = occupations.length > 0;
+      const shown = confirmed ? occupations : foundFor;
+      const [first, ...rest] = shown;
+
       if (!first) {
         return <span className="text-foreground-muted">—</span>;
       }
+
       return (
         <div className="flex items-center gap-1">
-          <Badge variant="secondary" className="font-normal">
+          <Badge
+            variant="secondary"
+            className={cn(
+              "max-w-[12rem] truncate font-normal",
+              !confirmed &&
+                "text-foreground-muted border-border-strong border border-dashed bg-transparent",
+            )}
+            title={
+              confirmed
+                ? `${BASIS_LABEL[basis ?? "keyword"]} ${shown.join(", ")}`
+                : `Found by a search for ${shown.join(", ")} — not confirmed as relevant to it`
+            }
+          >
             {first}
           </Badge>
           {rest.length > 0 ? (

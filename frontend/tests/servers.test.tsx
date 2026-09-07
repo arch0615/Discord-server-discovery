@@ -54,6 +54,8 @@ function server(overrides: Record<string, unknown> = {}) {
     invite_status: "valid",
     primary_invite_url: "https://discord.gg/abc123",
     occupations: ["Warehouse Worker"],
+    found_for: ["Warehouse Worker"],
+    occupations_assigned_by: "keyword",
     industry: "Logistics",
     primary_source: "reddit",
     first_discovered_at: "2026-08-01T00:00:00Z",
@@ -139,6 +141,102 @@ describe("server table", () => {
 
     expect(await screen.findByText(/Unable to load/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /retry/i })).toBeInTheDocument();
+  });
+
+  it("names the search that found a community nothing has vouched for", async () => {
+    vi.mocked(api.get).mockImplementation(
+      routes({
+        "/api/servers": page([
+          server({ occupations: [], found_for: ["Warehouse Worker"] }),
+        ]),
+      }),
+    );
+
+    renderWithProviders(<ServerTable />);
+
+    // Only a minority are ever judged relevant, so showing judgements alone
+    // left almost every cell empty. This states where the row came from.
+    const badge = await screen.findByTitle(/Found by a search for/);
+    expect(badge).toHaveTextContent("Warehouse Worker");
+    // Drawn differently, because it is not a claim about what the community is.
+    expect(badge.className).toContain("border-dashed");
+  });
+
+  it("marks a judged occupation as settled, not as provenance", async () => {
+    vi.mocked(api.get).mockImplementation(
+      routes({
+        "/api/servers": page([
+          server({
+            occupations: ["Nursing Assistant"],
+            found_for: ["Warehouse Worker"],
+    occupations_assigned_by: "keyword",
+          }),
+        ]),
+      }),
+    );
+
+    renderWithProviders(<ServerTable />);
+
+    // A judgement outranks the search that happened to surface it.
+    const badge = await screen.findByTitle(/Matched the keywords for/);
+    expect(badge).toHaveTextContent("Nursing Assistant");
+    expect(badge.className).not.toContain("border-dashed");
+    expect(screen.queryByText("Warehouse Worker")).not.toBeInTheDocument();
+  });
+
+  it("does not present a keyword match as a model's judgement", async () => {
+    vi.mocked(api.get).mockImplementation(
+      routes({
+        "/api/servers": page([
+          server({
+            name: "Vibrance eSports",
+            occupations: ["Restaurant Server"],
+            occupations_assigned_by: "keyword",
+          }),
+        ]),
+      }),
+    );
+
+    renderWithProviders(<ServerTable />);
+
+    // The word "waiter" appearing in an esports server is a word match, and
+    // saying so is the difference between a label and a claim.
+    const badge = await screen.findByTitle(
+      "Matched the keywords for Restaurant Server",
+    );
+    expect(badge).toHaveTextContent("Restaurant Server");
+  });
+
+  it("says so when the classifier is what decided", async () => {
+    vi.mocked(api.get).mockImplementation(
+      routes({
+        "/api/servers": page([
+          server({
+            occupations: ["Warehouse Worker"],
+            occupations_assigned_by: "ai",
+          }),
+        ]),
+      }),
+    );
+
+    renderWithProviders(<ServerTable />);
+
+    expect(
+      await screen.findByTitle(/Judged relevant by the classifier/),
+    ).toBeInTheDocument();
+  });
+
+  it("shows a dash only when nothing at all is known", async () => {
+    vi.mocked(api.get).mockImplementation(
+      routes({
+        "/api/servers": page([server({ occupations: [], found_for: [] })]),
+      }),
+    );
+
+    renderWithProviders(<ServerTable />);
+    await screen.findByText("Warehouse Workers United");
+
+    expect(screen.queryByTitle(/Found by a search for/)).not.toBeInTheDocument();
   });
 
   it("clips a long name instead of widening the column", async () => {
